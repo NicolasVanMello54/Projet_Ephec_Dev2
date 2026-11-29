@@ -57,30 +57,39 @@ def determiner_vainqueurs_poules(liste_matchs):
             brouillon_scores[nom_poule][j1] += 1
         elif match.score2 > match.score1:
             brouillon_scores[nom_poule][j2] += 1
+    resultat = ""
 
 
     # Trouver le premier du groupe, parcourir les sous dictionnaires dans notre dictionnaire brouillon
     for nom_poule in brouillon_scores:
-        print("")  # saut de ligne
-        print(str(nom_poule) + " :")
-
-        #variable pour raccourcir l'écriture pour la suite
+        resultat += "\n" + str(nom_poule) + " :\n"
         scores_joueurs = brouillon_scores[nom_poule]
+
+
 
         for joueur in scores_joueurs:
             victoires = scores_joueurs[joueur]
-            print(str(joueur) + " a " + str(victoires) + " victoire(s)")
+            resultat += str(joueur) + " a " + str(victoires) + " victoire(s)\n"
 
         #algorythme étape par étape pour trouver le maximum
-        vainqueur = ""
+        vainqueur = []
         max_victoires = -1
 
         for joueur in scores_joueurs:
+            #Liste utilisée pour stocker les joueurs avec le plus de victoires
             victoires_actuelles = scores_joueurs[joueur]
 
             if victoires_actuelles > max_victoires:
                 max_victoires = victoires_actuelles
-                vainqueur = joueur
+                vainqueur = [joueur]
+            #elif pour gerer le cas ou il y'a plusieurs joueurs avec le même nombre de victoires
+            elif victoires_actuelles == max_victoires:
+                vainqueur.append(joueur)
 
-        if vainqueur != "":
-            print("Le premier est : " + str(vainqueur))
+        if len(vainqueur) == 1:
+            resultat += "Le vainqueur de la poule " + str(nom_poule) + " est : " + str(vainqueur[0]) + "\n"
+            #affichage du message d'erreur si il y a un partage de première place entre plusieurs joueurs, et donc qu'il faudra faire un match de départage entre eux
+        else:
+            resultat += "Il y a un partage de première place dans la " + str(nom_poule) + " entre : " + ", ".join(vainqueur) + ". Il faudra faire un départage.\n"
+    print(resultat)  # Garde l'affichage dans le terminal pour main.py
+    return resultat
