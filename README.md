@@ -39,10 +39,22 @@ Pour le generer :
 
 
 
-### Generer les poules
-Pour générer les poules:
-python -m libs.gestion_groupes data/joueurs.xlsx -o libs/generated_groups.xlsx
-le fichier de generation devrait se creer dans le dossier libs "generated_groups.py"
+### Génération des poules
+
+Pour générer les poules depuis un fichier de joueurs, exécutez la commande suivante en précisant le nom du fichier de sortie (`-o`) et la taille des groupes (`-t`) :
+
+```bash
+python libs/gestion_groupes.py data/joueurs.xlsx -o groupes.xlsx -t 4
+```
+
+Vous pouvez également omettre l'option `-o` :
+
+```bash
+python libs/gestion_groupes.py data/joueurs.xlsx -t 4
+```
+
+Dans ce cas, le fichier généré portera automatiquement le nom par défaut : **`generated_groups.xlsx`**.
+
 
 
 ### Saisie des matchs et calcul du classement des poules
