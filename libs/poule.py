@@ -1,3 +1,12 @@
+"""
+Reprise de :
+- creer_matchs() (anciennement dans libs/gestion_matchs.py)
+- determiner_vainqueurs_poules() (anciennement dans libs/gestion_classements.py)
+Permet de gérer les matchs et le classement d'une poule directement en mémoire.
+"""
+
+
+
 from libs.match import Match
 
 

@@ -1,3 +1,10 @@
+"""
+Reprise à l'identique de l'ancien fichier libs/exceptions.py.
+Contient les classes d'erreurs personnalisées et les méthodes de validation (AllErrors).
+"""
+
+
+
 import os
 
 

@@ -1,3 +1,10 @@
+"""
+Reprise à l'identique de l'ancien fichier libs/joueur.py.
+Ajout uniquement de la propriété nom_complet pour faciliter l'affichage.
+"""
+
+
+
 from datetime import date
 
 

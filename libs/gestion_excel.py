@@ -1,3 +1,13 @@
+"""
+Reprise uniquement des fonctions liées à Excel :
+- lire_joueurs() (anciennement dans libs/gestion_donnees.py)
+- enregistrer_excel() (anciennement dans libs/gestion_matchs.py)
+Sert uniquement à l'import des joueurs au début et à l'export final des résultats.
+"""
+
+
+
+
 from openpyxl import load_workbook, Workbook
 from libs.joueur import Joueur
 from libs.exceptions import AllErrors

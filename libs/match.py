@@ -1,3 +1,12 @@
+"""
+Reprise de la classe Match (anciennement dans libs/gestion_matchs.py).
+Contient aussi la validation des scores (anciennement dans gui.py et gestion_matchs.py).
+Différence : joueur1 et joueur2 sont maintenant de vrais objets Joueur et plus du texte.
+"""
+
+
+
+
 class Match:
     def __init__(self, joueur1, joueur2, poule):
         # joueur1 et joueur2 sont des objets Joueur (pas juste du texte)
@@ -12,7 +21,7 @@ class Match:
         if score1 < 0 or score2 < 0:
             raise ValueError("Les scores ne peuvent pas être négatifs.")
 
-        # En tennis de table il ne peut pas y avoir d'égalité (sauf 0-0 si pas joué)
+        # pas d'egalité en tenis de table
         if (score1 != 0 or score2 != 0) and score1 == score2:
             raise ValueError("Score invalide pour " + self.joueur1.nom_complet + " vs " + self.joueur2.nom_complet)
 
