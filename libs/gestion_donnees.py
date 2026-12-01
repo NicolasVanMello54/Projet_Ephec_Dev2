@@ -1,7 +1,7 @@
 from openpyxl import load_workbook
-from joueur import Joueur
+from libs.joueur import Joueur
 import os
-from exceptions import JoueurIntrouvable
+from libs.exceptions import JoueurIntrouvable
 
 
 

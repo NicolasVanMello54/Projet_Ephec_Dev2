@@ -1,4 +1,5 @@
 import random
+import libs.gestion_groupes
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from libs.gestion_donnees import TableauJoueurs
@@ -48,47 +49,11 @@ def charger_joueurs():
         messagebox.showerror("Erreur", str(erreur))
 
 
-def generer_poules():
-    global liste_matchs
-    try:
-        taille = int(champ_taille.get())
-        if taille < 2:
-            messagebox.showerror("Erreur", "Il faut au moins 2 joueurs par poule.")
-            return
-
-        # 1. On génère le fichier Excel des poules avec gestion_groupes.py
-        generate_groups(fichier_joueurs, fichier_poules, group_length=taille)
-
-        # 2. On crée tous les matchs avec gestion_matchs.py
-        liste_matchs = creer_matchs(fichier_poules)
-
-        # 3. On récupère les noms des joueurs par poule depuis liste_matchs
-        poules = {}
-        for match in liste_matchs:
-            if match.poule not in poules:
-                poules[match.poule] = []
-            if match.joueur1 not in poules[match.poule]:
-                poules[match.poule].append(match.joueur1)
-            if match.joueur2 not in poules[match.poule]:
-                poules[match.poule].append(match.joueur2)
-
-        zone_poules.delete("1.0", "end")
-        for nom_poule in poules:
-            zone_poules.insert("end", str(nom_poule) + " :\n")
-            for joueur in poules[nom_poule]:
-                zone_poules.insert("end", "   - " + str(joueur) + "\n")
-            zone_poules.insert("end", "\n")
-
-        # 4. On affiche les matchs dans l'onglet 3
-        afficher_matchs()
-        messagebox.showinfo("Succès", "Les poules et les matchs sont prêts !")
-
-    except Exception as erreur:
-        messagebox.showerror("Erreur", str(erreur))
-
-
 def afficher_matchs():
     global cases_scores
+    global liste_matchs
+    liste_matchs = libs.gestion_groupes.liste_matchs
+    
     for widget in zone_matchs.winfo_children():
         widget.destroy()
     cases_scores = []
@@ -205,6 +170,8 @@ onglet_2 = onglets.add("2. Poules")
 onglet_3 = onglets.add("3. Matchs & Scores")
 onglet_4 = onglets.add("4. Classement")
 
+onglet_2.configure(fg_color="#2B2B2B")
+
 #  Onglet 1 
 barre_1 = ctk.CTkFrame(onglet_1)
 barre_1.pack(fill="x", padx=10, pady=10)
@@ -216,17 +183,42 @@ label_fichier.pack(side="right", padx=10)
 zone_joueurs = ctk.CTkTextbox(onglet_1, font=ctk.CTkFont(family="Consolas", size=13))
 zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
 
-#  Onglet 2 
-barre_2 = ctk.CTkFrame(onglet_2)
+
+
+
+"""
+
+    Onglet 2 Depuis l'import de Generation_poules
+    Debut
+    
+"""
+
+barre_2 = ctk.CTkFrame(onglet_2, fg_color="#333333")
 barre_2.pack(fill="x", padx=10, pady=10)
-ctk.CTkLabel(barre_2, text="Joueurs par poule :").pack(side="left", padx=10, pady=10)
-champ_taille = ctk.CTkEntry(barre_2, width=50)
+ctk.CTkLabel(barre_2, text="Joueurs par poule :", text_color="white").pack(side="left", padx=10, pady=10)
+champ_taille = ctk.CTkEntry(barre_2, width=50, fg_color="#3B3B3B", text_color="white")
 champ_taille.insert(0, "3")
 champ_taille.pack(side="left", padx=5, pady=10)
-ctk.CTkButton(barre_2, text="Générer les poules", command=generer_poules).pack(side="left", padx=15, pady=10)
+ctk.CTkButton(barre_2, text="Générer les poules", command=libs.gestion_groupes.generer_poules).pack(side="left", padx=15, pady=10)
+ctk.CTkLabel(barre_2, text="(Glissez-déposez un joueur vers une autre poule)", text_color="gray70").pack(side="right", padx=10)
 
-zone_poules = ctk.CTkTextbox(onglet_2, font=ctk.CTkFont(family="Consolas", size=13))
+zone_poules = ctk.CTkScrollableFrame(onglet_2, orientation="horizontal")
 zone_poules.pack(fill="both", expand=True, padx=10, pady=10)
+
+libs.gestion_groupes.initialiser_poules(
+    fenetre,
+    champ_taille,
+    zone_poules,
+    fichier_joueurs,
+    fichier_poules,
+    afficher_matchs
+)
+
+"""
+
+    Fin
+
+"""
 
 #  Onglet 3 
 barre_3 = ctk.CTkFrame(onglet_3)
@@ -245,5 +237,7 @@ ctk.CTkButton(barre_4, text="Actualiser le classement", command=afficher_classem
 
 zone_classement = ctk.CTkTextbox(onglet_4, font=ctk.CTkFont(family="Consolas", size=13))
 zone_classement.pack(fill="both", expand=True, padx=10, pady=10)
+
+
 
 fenetre.mainloop()
