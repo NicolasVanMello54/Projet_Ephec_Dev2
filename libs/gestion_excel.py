@@ -1,0 +1,66 @@
+from openpyxl import load_workbook, Workbook
+from libs.joueur import Joueur
+from libs.exceptions import AllErrors
+
+
+class GestionExcel:
+    """S'occupe uniquement de lire et écrire les fichiers Excel"""
+
+    @staticmethod
+    def lire_joueurs(chemin_fichier):
+        """Lit le fichier Excel et retourne un dictionnaire {licence: Joueur}"""
+        AllErrors.verify_if_file_exists(chemin_fichier)
+
+        wb = load_workbook(filename=chemin_fichier)
+        feuille = wb.active
+        joueurs = {}
+
+        for ligne in feuille.iter_rows(min_row=2):
+            nom = ligne[0].value
+            prenom = ligne[1].value
+            numero_de_licence = ligne[2].value
+            club = ligne[3].value
+            classement = ligne[4].value
+            date_naissance = ligne[5].value
+            tableau_demande = ligne[6].value
+
+            # On ignore les lignes vides s'il y en a
+            if nom is None:
+                continue
+
+            joueur = Joueur(nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande)
+            joueurs[numero_de_licence] = joueur
+
+        wb.close()
+        return joueurs
+
+    @staticmethod
+    def enregistrer_excel(matchs, fichier_sortie):
+        """Enregistre les matchs et leurs scores dans un fichier Excel"""
+        workbook = Workbook()
+        feuille = workbook.active
+        feuille.title = "Matchs et scores"
+
+        feuille.append(["Poule", "Joueur 1", "Score 1", "Score 2", "Joueur 2"])
+
+        for match in matchs:
+            feuille.append([
+                match.poule,
+                match.joueur1.nom_complet,
+                match.score1,
+                match.score2,
+                match.joueur2.nom_complet
+            ])
+
+        # Ajuste automatiquement la largeur des colonnes
+        for colonne in feuille.columns:
+            largeur_max = 0
+            for cell in colonne:
+                if cell.value is not None:
+                    longueur = len(str(cell.value))
+                    if longueur > largeur_max:
+                        largeur_max = longueur
+            feuille.column_dimensions[colonne[0].column_letter].width = largeur_max + 3
+
+        workbook.save(fichier_sortie)
+        workbook.close()

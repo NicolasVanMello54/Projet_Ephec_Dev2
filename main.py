@@ -1,79 +1,80 @@
-from libs.gestion_donnees import lire_joueurs, afficher_joueurs
-from libs.gestion_matchs import creer_matchs, saisir_scores, enregistrer_excel
-from libs.gestion_classements import determiner_vainqueurs_poules, lire_matchs_excel
 import argparse
-
+from libs.tournoi import Tournoi
+from libs.gestion_excel import GestionExcel
+from libs.exceptions import DatasheetError, JoueurIntrouvable
 
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description="Gestion du tournoi de tennis de table")
-    parser.add_argument("-a", "--afficher", action="store_true",
-                        help="Affiche la liste des joueurs")
-
-    parser.add_argument("-n", "--nom",
-                    help="Affiche un seul joueur par son nom")
-
-    parser.add_argument("-l", "--licence",
-                        help="Affiche un joueur par son numéro de licence")
-
-    parser.add_argument("-m", "--matchs", action="store_true",
-                        help="Lance la saisie des scores et calcule le classement")
-    parser.add_argument("-c", "--classement", action="store_true",
-                        help="Calcule et affiche le classement depuis le fichier de résultats Excel")
-
-
+    parser.add_argument("-a", "--afficher", action="store_true", help="Affiche la liste des joueurs")
+    parser.add_argument("-n", "--nom", help="Affiche un seul joueur par son nom")
+    parser.add_argument("-l", "--licence", help="Affiche un joueur par son numéro de licence")
+    parser.add_argument("-m", "--matchs", action="store_true", help="Génère les poules, saisit les scores et calcule le classement")
+    parser.add_argument("-t", "--taille", type=int, default=3, help="Nombre de joueurs par poule")
     return parser.parse_args()
 
-def main():
-    
-    args = parse_arguments()
-    
-    try:
 
-        joueurs = lire_joueurs("data/joueurs.xlsx")
-    except FileNotFoundError as erreur:
+def saisir_scores(matchs):
+    """Demande les scores de chaque match dans le terminal"""
+    numero = 1
+    for match in matchs:
+        print(f"\nMatch {numero} - {match.poule}")
+        print(f"{match.joueur1.nom_complet} contre {match.joueur2.nom_complet}")
+
+        while True:
+            try:
+                score1 = int(input(f"Score de {match.joueur1.nom_complet} : "))
+                score2 = int(input(f"Score de {match.joueur2.nom_complet} : "))
+                match.definir_score(score1, score2)
+                break
+            except ValueError as erreur:
+                print(f"Erreur : {erreur}")
+        numero += 1
+
+
+def main():
+    args = parse_arguments()
+
+    # On crée le tournoi et on charge les joueurs depuis Excel
+    tournoi = Tournoi()
+    try:
+        joueurs = GestionExcel.lire_joueurs("data/joueurs.xlsx")
+        tournoi.ajouter_joueurs(joueurs)
+    except (DatasheetError, FileNotFoundError, ValueError) as erreur:
         print(f"{erreur}")
         return
 
     if args.licence:
-        joueur = joueurs.get(args.licence)
-        if joueur:
+        try:
+            joueur = tournoi.recup_joueur_licence(args.licence)
             print(joueur)
-        else:
-            print(f"Aucun Joueur avec la licence {args.licence}")
+        except JoueurIntrouvable as erreur:
+            print(erreur)
+
     elif args.nom:
-        resultat = []
-
-        for j in joueurs.values():
-            if args.nom.lower() in j.nom.lower():
-                resultat.append(j)
-
-        if resultat:
+        resultat = tournoi.recup_joueurs_par_nom(args.nom)
+        if len(resultat) > 0:
             for j in resultat:
                 print(j)
         else:
             print(f"Aucun joueur trouvé avec le nom {args.nom}")
-        
+
     elif args.afficher:
-        afficher_joueurs(joueurs)
+        for joueur in tournoi.recup_tous_les_joueurs():
+            print(joueur)
 
-    # si l'option matchs est tapée par l'utilisateur, on joue les fonctions pour montrer le tableau des scores et trouver le vainqueur de chaque poule
     elif args.matchs:
-        matchs_crees = creer_matchs("libs/generated_groups.xlsx")
-        saisir_scores(matchs_crees)
-        enregistrer_excel(matchs_crees, "libs/resultats_tournoi.xlsx")
+        tournoi.generer_poules(args.taille)
+        matchs = tournoi.recup_tous_les_matchs()
+        saisir_scores(matchs)
 
-        matchs_lus = lire_matchs_excel("libs/resultats_tournoi.xlsx")
-        determiner_vainqueurs_poules(matchs_lus)
+        # On affiche le classement calculé directement en mémoire
+        resultat = tournoi.determiner_classement_complet()
+        print(resultat)
 
-    elif args.classement:
-        try:
-            matchs_lus = lire_matchs_excel("libs/resultats_tournoi.xlsx")
-            determiner_vainqueurs_poules(matchs_lus)
-        except FileNotFoundError as erreur:
-            print(f"{erreur}")
-
-
+        # Export final en Excel
+        GestionExcel.enregistrer_excel(matchs, "resultats_tournoi.xlsx")
+        print("Les résultats ont été enregistrés dans resultats_tournoi.xlsx")
 
 
 if __name__ == "__main__":
