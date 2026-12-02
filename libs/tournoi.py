@@ -61,30 +61,65 @@ class Tournoi:
                 joueurs_du_tableau.append(joueur)
         return joueurs_du_tableau
 
-    # Création des poules (reprise de gestion_groupes.py, sans Excel) 
 
-    def generer_poules(self, taille_poule=3):
-        """Mélange les joueurs et les répartit dans des objets Poule"""
-        if taille_poule < 2:
-            raise ValueError("Il faut au moins 2 joueurs par poule.")
 
-        liste_joueurs = self.recup_tous_les_joueurs()
-        if len(liste_joueurs) == 0:
+    def generer_poules(self, taille_poule=4):
+        """Mélange les joueurs et les répartit dans des objets Poule selon la méthode du serpentin"""
+        if not isinstance(taille_poule, int) or taille_poule < 2:
+            raise ValueError("La taille d'une poule doit être un entier supérieur ou égal à 2.")
+
+        players = self.recup_tous_les_joueurs()
+        if len(players) == 0:
             raise ValueError("Aucun joueur chargé pour créer les poules.")
 
-        random.shuffle(liste_joueurs)
+        random.shuffle(players)
 
-        # On découpe la liste en groupes de taille_poule
+        # Calcul du nombre total de poules en prenant uniquement la partie entière
+        num_groups = (len(players) + taille_poule - 1) // taille_poule
+
+        groups = []
+        for i in range(num_groups):
+            groups.append([])
+        """
+        Application du serpentin
+            PRINCIPE DE LA MÉTHODE DU SERPENTIN : 
+                # Le serpentin consiste à répartir les joueurs classés par niveau en faisant des allers-retours
+                # entre les poules afin d'équilibrer leur force moyenne. 
+                # Exemple avec 3 poules et 6 joueurs classés (1 = meilleur, 6 = moins fort) :# - Tour 1 (Aller, de gauche à droite) : Joueur 1 -> Poule 1 | Joueur 2 -> Poule 2 | Joueur 3 -> Poule 3 # - Tour 2 (Retour, de droite à gauche) : Joueur 4 -> Poule 3 | Joueur 5 -> Poule 2 | Joueur 6 -> Poule 1 
+        """ 
+        poule_actuelle = 0
+        sens = 1
+
+        for player in players:
+            groups[poule_actuelle].append(player)
+            poule_actuelle = poule_actuelle + sens
+
+            # Arrivée à la dernière poule : changement de direction
+            if poule_actuelle == num_groups:
+                poule_actuelle = num_groups - 1
+                sens = -1
+
+            # Retour à la première poule : changement de direction
+            elif poule_actuelle == -1:
+                poule_actuelle = 0
+                sens = 1
+
+        # On transforme chaque groupe de joueurs en objet Poule
         self.poules = []
         numero_poule = 1
-        for i in range(0, len(liste_joueurs), taille_poule):
-            groupe = liste_joueurs[i : i + taille_poule]
+        for groupe in groups:
             nom_poule = "Poule " + str(numero_poule)
             poule = Poule(nom_poule, groupe)
             self.poules.append(poule)
             numero_poule += 1
 
         return self.poules
+
+
+
+        
+        
+
 
     def recup_tous_les_matchs(self):
         """Retourne une seule liste avec tous les matchs de toutes les poules"""
