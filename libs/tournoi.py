@@ -11,15 +11,34 @@ Centralise les joueurs, les poules et le classement global sans passer par des f
 import random
 from libs.poule import Poule
 from libs.exceptions import JoueurIntrouvable
+from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
+from libs.security import utilisateur
 
 
 class Tournoi:
     """Classe principale qui gère les joueurs, les poules et le classement"""
 
-    def __init__(self):
+    def __init__(self,utilisateur=None):
         # Dictionnaire {numero_de_licence: objet Joueur} comme dans gestion_donnees.py
         self.joueurs = {}
         self.poules = []
+        self.__utilisateur = utilisateur
+
+    @property
+    def utilisateur(self):
+        return self.__utilisateur
+
+    def definir_utilisateur(self, utilisateur):
+        """Associe l'utilisateur connecté au tournoi."""
+        self.__utilisateur = utilisateur
+
+
+    def _verifier_organisateur(self):
+        """Bloque l'action si aucun utilisateur n'est connecté ou s'il n'est pas organisateur."""
+        if self.__utilisateur is None:
+            raise PermissionRefuseeError("Vous devez être connecté en tant qu'organisateur.")
+        self.__utilisateur.verifier_permission("organisateur")
+
 
     def ajouter_joueurs(self, dico_joueurs):
         """Charge un dictionnaire de joueurs dans le tournoi"""
@@ -64,6 +83,9 @@ class Tournoi:
 
 
     def generer_poules(self, taille_poule=4):
+
+        
+        self._verifier_organisateur()
         """Mélange les joueurs et les répartit dans des objets Poule selon la méthode du serpentin"""
         if not isinstance(taille_poule, int) or taille_poule < 2:
             raise ValueError("La taille d'une poule doit être un entier supérieur ou égal à 2.")

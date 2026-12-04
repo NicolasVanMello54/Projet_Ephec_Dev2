@@ -8,6 +8,14 @@ Contient les classes d'erreurs personnalisées et les méthodes de validation (A
 import os
 
 
+#exceptions security
+class AuthentificationError(Exception):
+    pass
+
+
+class PermissionRefuseeError(Exception):
+    pass
+
 class DatasheetError(Exception):
     pass
 

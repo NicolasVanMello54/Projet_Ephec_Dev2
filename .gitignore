@@ -6,3 +6,6 @@ diagrammes/Diagramme UML tournoi.drawio
 # classeurs et fichiers excel
 *.xls
 *.xlsx
+
+# fichiers de base de données
+*.db

@@ -3,6 +3,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
+from libs.security.gestion_auth import GestionAuth
+from libs.exceptions import AuthentificationError, PermissionRefuseeError
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -14,20 +16,86 @@ class InterfaceTournoi(ctk.CTk):
         self.title("TTC Les Raquettes du Bois - Gestion de Tournoi")
         self.geometry("850x600")
 
-        # Attributs de la fenêtre (remplacent les variables globales)
         self.fichier_joueurs = "data/joueurs.xlsx"
+        self.auth = GestionAuth()
+        self.utilisateur = None
         self.tournoi = Tournoi()
         self.cases_scores = []
 
-        # Création de l'interface
-        self.creer_interface()
+        # On commence toujours par l'écran de connexion (EF-01.1)
+        self.creer_ecran_connexion()
+
+    def _vider_fenetre(self):
+        """Supprime tous les widgets affichés avant de changer d'écran."""
+        for widget in self.winfo_children():
+            widget.destroy()
+
+    # --- Écran de connexion ---
+
+    def creer_ecran_connexion(self):
+        self._vider_fenetre()
+
+        cadre = ctk.CTkFrame(self, width=360, height=300)
+        cadre.place(relx=0.5, rely=0.5, anchor="center")
+
+        ctk.CTkLabel(
+            cadre,
+            text="Connexion au Tournoi",
+            font=ctk.CTkFont(size=20, weight="bold")
+        ).pack(pady=(25, 15), padx=40)
+
+        self.champ_user = ctk.CTkEntry(cadre, placeholder_text="Identifiant", width=240)
+        self.champ_user.pack(pady=8, padx=40)
+
+        self.champ_mdp = ctk.CTkEntry(cadre, placeholder_text="Mot de passe", show="*", width=240)
+        self.champ_mdp.pack(pady=8, padx=40)
+        # Permet de valider directement avec la touche Entrée
+        self.champ_mdp.bind("<Return>", lambda event: self.se_connecter())
+
+        self.label_erreur_login = ctk.CTkLabel(cadre, text="", text_color="#ff6b6b")
+        self.label_erreur_login.pack(pady=5)
+
+        ctk.CTkButton(cadre, text="Se connecter", width=240, command=self.se_connecter).pack(pady=(10, 25))
+
+    def se_connecter(self):
+        username = self.champ_user.get()
+        mot_de_passe = self.champ_mdp.get()
+
+        try:
+            self.utilisateur = self.auth.authentifier(username, mot_de_passe)
+            self.tournoi.definir_utilisateur(self.utilisateur)
+            self.creer_interface()
+        except AuthentificationError as erreur:
+            self.label_erreur_login.configure(text=str(erreur))
+
+    def se_deconnecter(self):
+        self.utilisateur = None
+        self.tournoi.definir_utilisateur(None)
+        self.creer_ecran_connexion()
+
+    # --- Interface principale ---
 
     def creer_interface(self):
+        self._vider_fenetre()
+        est_orga = self.utilisateur.est_organisateur()
+
         barre_haut = ctk.CTkFrame(self, fg_color="transparent")
         barre_haut.pack(fill="x", padx=20, pady=15)
 
-        ctk.CTkLabel(barre_haut, text="Gestionnaire de Tournoi - Tennis de Table", font=ctk.CTkFont(size=20, weight="bold")).pack(side="left")
+        ctk.CTkLabel(
+            barre_haut,
+            text="Gestionnaire de Tournoi - Tennis de Table",
+            font=ctk.CTkFont(size=20, weight="bold")
+        ).pack(side="left")
+
+        ctk.CTkButton(barre_haut, text="Déconnexion", fg_color="gray", width=110, command=self.se_deconnecter).pack(side="right", padx=(8, 0))
         ctk.CTkButton(barre_haut, text="Exporter en Excel...", fg_color="green", command=self.exporter_excel).pack(side="right")
+
+        ctk.CTkLabel(
+            barre_haut,
+            text=f"Profil : {self.utilisateur}",
+            font=ctk.CTkFont(size=13)
+        ).pack(side="right", padx=15)
 
         onglets = ctk.CTkTabview(self)
         onglets.pack(padx=20, pady=10, fill="both", expand=True)
@@ -48,14 +116,21 @@ class InterfaceTournoi(ctk.CTk):
         self.zone_joueurs = ctk.CTkTextbox(onglet_1, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
 
-        # Onglet 2 : Poules
+        # Onglet 2 : Poules (génération réservée à l'organisateur - EF-01.2)
         barre_2 = ctk.CTkFrame(onglet_2)
         barre_2.pack(fill="x", padx=10, pady=10)
         ctk.CTkLabel(barre_2, text="Joueurs par poule :").pack(side="left", padx=10, pady=10)
         self.champ_taille = ctk.CTkEntry(barre_2, width=50)
         self.champ_taille.insert(0, "3")
         self.champ_taille.pack(side="left", padx=5, pady=10)
-        ctk.CTkButton(barre_2, text="Générer les poules", command=self.generer_poules).pack(side="left", padx=15, pady=10)
+
+        btn_poules = ctk.CTkButton(barre_2, text="Générer les poules", command=self.generer_poules)
+        if not est_orga:
+            btn_poules.configure(state="disabled")
+        btn_poules.pack(side="left", padx=15, pady=10)
+
+        if not est_orga:
+            ctk.CTkLabel(barre_2, text="(Réservé à l'organisateur)", text_color="gray").pack(side="left", padx=5)
 
         self.zone_poules = ctk.CTkTextbox(onglet_2, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_poules.pack(fill="both", expand=True, padx=10, pady=10)
@@ -65,7 +140,11 @@ class InterfaceTournoi(ctk.CTk):
         barre_3.pack(fill="x", padx=10, pady=10)
         ctk.CTkLabel(barre_3, text="Entrez les scores puis cliquez sur Enregistrer :").pack(side="left", padx=10, pady=10)
         ctk.CTkButton(barre_3, text="Enregistrer les scores", command=self.sauvegarder_scores).pack(side="right", padx=10, pady=10)
-        ctk.CTkButton(barre_3, text="Scores aléatoires (Test)", fg_color="gray", command=self.remplir_scores_test).pack(side="right", padx=5, pady=10)
+
+        btn_test = ctk.CTkButton(barre_3, text="Scores aléatoires (Test)", fg_color="gray", command=self.remplir_scores_test)
+        if not est_orga:
+            btn_test.configure(state="disabled")
+        btn_test.pack(side="right", padx=5, pady=10)
 
         self.zone_matchs = ctk.CTkScrollableFrame(onglet_3)
         self.zone_matchs.pack(fill="both", expand=True, padx=10, pady=10)
@@ -77,6 +156,29 @@ class InterfaceTournoi(ctk.CTk):
 
         self.zone_classement = ctk.CTkTextbox(onglet_4, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_classement.pack(fill="both", expand=True, padx=10, pady=10)
+
+        # Réaffiche les données si un autre profil avait déjà chargé le tournoi
+        self.rafraichir_vues()
+
+    def rafraichir_vues(self):
+        """Réaffiche les joueurs, poules, matchs et classement déjà en mémoire."""
+        joueurs = self.tournoi.recup_tous_les_joueurs()
+        if len(joueurs) > 0:
+            self.zone_joueurs.delete("1.0", "end")
+            self.zone_joueurs.insert("end", str(len(joueurs)) + " joueur(s) inscrit(s) :\n\n")
+            for j in joueurs:
+                ligne = "- " + j.nom_complet + " | Licence : " + str(j.numero_de_licence) + " | Club : " + str(j.club) + " | Classement : " + str(j.classement) + "\n"
+                self.zone_joueurs.insert("end", ligne)
+
+        if len(self.tournoi.poules) > 0:
+            self.zone_poules.delete("1.0", "end")
+            for poule in self.tournoi.poules:
+                self.zone_poules.insert("end", poule.nom + " :\n")
+                for joueur in poule.joueurs:
+                    self.zone_poules.insert("end", "   - " + joueur.nom_complet + "\n")
+                self.zone_poules.insert("end", "\n")
+            self.afficher_matchs()
+            self.afficher_classement()
 
     # --- Fonctions des boutons ---
 
@@ -91,37 +193,22 @@ class InterfaceTournoi(ctk.CTk):
         try:
             joueurs_dico = GestionExcel.lire_joueurs(self.fichier_joueurs)
             self.tournoi.ajouter_joueurs(joueurs_dico)
-            joueurs = self.tournoi.recup_tous_les_joueurs()
-
-            self.zone_joueurs.delete("1.0", "end")
-            self.zone_joueurs.insert("end", str(len(joueurs)) + " joueur(s) inscrit(s) :\n\n")
-
-            for j in joueurs:
-                ligne = "- " + j.nom_complet + " | Licence : " + str(j.numero_de_licence) + " | Club : " + str(j.club) + " | Classement : " + str(j.classement) + "\n"
-                self.zone_joueurs.insert("end", ligne)
-
+            self.rafraichir_vues()
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
     def generer_poules(self):
         try:
-            # Si on a oublié de cliquer sur "Charger les joueurs", on le fait automatiquement
             if len(self.tournoi.recup_tous_les_joueurs()) == 0:
                 self.charger_joueurs()
 
             taille = int(self.champ_taille.get())
-            poules = self.tournoi.generer_poules(taille)
-
-            self.zone_poules.delete("1.0", "end")
-            for poule in poules:
-                self.zone_poules.insert("end", poule.nom + " :\n")
-                for joueur in poule.joueurs:
-                    self.zone_poules.insert("end", "   - " + joueur.nom_complet + "\n")
-                self.zone_poules.insert("end", "\n")
-
-            self.afficher_matchs()
+            self.tournoi.generer_poules(taille)
+            self.rafraichir_vues()
             messagebox.showinfo("Succès", "Les poules et les matchs sont prêts !")
 
+        except PermissionRefuseeError as erreur:
+            messagebox.showerror("Accès refusé", str(erreur))
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
@@ -130,6 +217,8 @@ class InterfaceTournoi(ctk.CTk):
             widget.destroy()
         self.cases_scores = []
 
+        est_orga = self.utilisateur.est_organisateur()
+
         for match in self.tournoi.recup_tous_les_matchs():
             ligne = ctk.CTkFrame(self.zone_matchs)
             ligne.pack(fill="x", pady=4, padx=5)
@@ -137,17 +226,26 @@ class InterfaceTournoi(ctk.CTk):
             ctk.CTkLabel(ligne, text="[" + match.poule + "]", width=80).pack(side="left", padx=5)
             ctk.CTkLabel(ligne, text=match.joueur1.nom_complet, width=170, anchor="e").pack(side="left", padx=5)
 
+            val1 = str(match.score1) if match.score1 is not None else "0"
+            val2 = str(match.score2) if match.score2 is not None else "0"
+
             case_1 = ctk.CTkEntry(ligne, width=45, justify="center")
-            case_1.insert(0, "0")
+            case_1.insert(0, val1)
             case_1.pack(side="left", padx=5)
 
             ctk.CTkLabel(ligne, text="-").pack(side="left")
 
             case_2 = ctk.CTkEntry(ligne, width=45, justify="center")
-            case_2.insert(0, "0")
+            case_2.insert(0, val2)
             case_2.pack(side="left", padx=5)
 
             ctk.CTkLabel(ligne, text=match.joueur2.nom_complet, width=170, anchor="w").pack(side="left", padx=5)
+
+            # CA-06.2 / CA-01.2 : Un match validé est verrouillé pour le profil Comité
+            if match.est_termine and not est_orga:
+                case_1.configure(state="disabled")
+                case_2.configure(state="disabled")
+                ctk.CTkLabel(ligne, text="Validé", text_color="gray").pack(side="left", padx=8)
 
             self.cases_scores.append((match, case_1, case_2))
 
@@ -173,11 +271,15 @@ class InterfaceTournoi(ctk.CTk):
             for match, case_1, case_2 in self.cases_scores:
                 s1 = int(case_1.get())
                 s2 = int(case_2.get())
-                match.definir_score(s1, s2)
+                match.definir_score(s1, s2, self.utilisateur)
 
+            # On rafraîchit pour verrouiller les matchs nouvellement validés si c'est le comité
+            self.afficher_matchs()
             self.afficher_classement()
             messagebox.showinfo("Succès", "Scores enregistrés et classement mis à jour !")
 
+        except PermissionRefuseeError as erreur:
+            messagebox.showerror("Accès refusé", str(erreur))
         except ValueError as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
