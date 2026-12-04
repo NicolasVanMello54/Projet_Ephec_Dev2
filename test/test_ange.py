@@ -30,6 +30,14 @@ class TestGenererPoules(unittest.TestCase):
             with self.subTest(taille_poule=mauvaise_taille):
                 with self.assertRaises(ValueError):
                     self.tournoi.generer_poules(taille_poule=mauvaise_taille)
+                    
+    def test_tournoi_vide_leve_value_error(self):
+        tournoi_vide = Tournoi()
+
+
+        with self.assertRaises(ValueError):
+            tournoi_vide.generer_poules(taille_poule=4)
+
 
 
 if __name__ == "__main__":
