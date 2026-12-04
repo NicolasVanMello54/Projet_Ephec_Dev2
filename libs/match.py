@@ -8,7 +8,6 @@ Différence : joueur1 et joueur2 sont maintenant de vrais objets Joueur et plus 
 from libs.exceptions import PermissionRefuseeError
 from libs.security import utilisateur
 
-
 class Set:
     def __init__(self,point1, point2):
         if point1 < 0 or point2 < 0:
