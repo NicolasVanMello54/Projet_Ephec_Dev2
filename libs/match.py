@@ -7,7 +7,6 @@ Différence : joueur1 et joueur2 sont maintenant de vrais objets Joueur et plus 
 
 
 
-
 class Set:
     def __init__(self,point1, point2):
         if point1 < 0 or point2 < 0:
@@ -25,18 +24,19 @@ class Set:
         self.__point1 = point1
         self.__point2 = point2
 
-        @property
-        def point1(self):
-            return self.__point1
-        @property
-        def point2(self):
-            return self.__point2
+    @property
+    def point1(self):
+        return self.__point1
+    @property
+    def point2(self):
+         return self.__point2
 
-        def gagnant_set(self):
-            if self.__point1 > self.__point2:
-                return 1
-            else:
-                return 2
+    def gagnant_set(self):
+        if self.__point1 > self.__point2:
+            return 1
+        else:
+            return 2
+
 
 
 
