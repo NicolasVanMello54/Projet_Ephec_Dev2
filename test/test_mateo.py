@@ -1,7 +1,9 @@
 import unittest
+
 from libs.joueur import Joueur
-from libs.poule import Poule
 from libs.match import Match
+from libs.poule import Poule
+from libs.tournoi import Tournoi
 
 
 
@@ -139,6 +141,66 @@ class TestCreerMatchs(unittest.TestCase):
 
         # Assert : On doit toujours avoir 3 matchs et non 6
         self.assertEqual(len(poule.matchs), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestRecupJoueursParTableau(unittest.TestCase):
+
+    def setUp(self):
+        """Arrange : Prépare un tournoi avec 3 joueurs dans différents tableaux."""
+        self.tournoi = Tournoi()
+        self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
+        self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Double")
+        self.j3 = Joueur("Bernard", "Luc", "345678", "Club A", "D0", "2002-01-10", "Simple")
+
+        self.tournoi.ajouter_joueurs({
+            "123456": self.j1,
+            "234567": self.j2,
+            "345678": self.j3,
+        })
+
+    def test_tableau_plusieurs_joueurs_renvoie_liste_joueurs(self):
+        # Act
+        resultat = self.tournoi.recup_joueurs_par_tableau("Simple")
+
+        # Assert
+        self.assertEqual(len(resultat), 2)
+        self.assertIn(self.j1, resultat)
+        self.assertIn(self.j3, resultat)
+
+    def test_tableau_un_seul_joueur_renvoie_liste_un_element(self):
+        # Act
+        resultat = self.tournoi.recup_joueurs_par_tableau("Double")
+
+        # Assert
+        self.assertEqual(resultat, [self.j2])
+
+    def test_tableau_inexistant_renvoie_liste_vide(self):
+        # Act
+        resultat = self.tournoi.recup_joueurs_par_tableau("Vétéran")
+
+        # Assert
+        self.assertEqual(resultat, [])
+
+    def test_casse_differente_renvoie_liste_vide(self):
+        # Act
+        resultat = self.tournoi.recup_joueurs_par_tableau("simple")
+
+        # Assert
+        self.assertEqual(resultat, [])
+
+    def test_tournoi_vide_renvoie_liste_vide(self):
+        # Arrange
+        tournoi_vide = Tournoi()
+
+        # Act
+        resultat = tournoi_vide.recup_joueurs_par_tableau("Simple")
+
+        # Assert
+        self.assertEqual(resultat, [])
 
 
 if __name__ == "__main__":
