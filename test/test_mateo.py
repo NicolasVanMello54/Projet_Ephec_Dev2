@@ -1,6 +1,8 @@
 import unittest
 from libs.joueur import Joueur
 from libs.poule import Poule
+from libs.match import Match
+
 
 
 class TestDeterminerVainqueur(unittest.TestCase):
@@ -71,6 +73,72 @@ class TestDeterminerVainqueur(unittest.TestCase):
 
         self.assertIn("Alice Martin a 1 victoire(s)", resultat)
         self.assertIn("Le vainqueur de la Poule 1 est : Alice Martin", resultat)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+
+class TestCreerMatchs(unittest.TestCase):
+
+    def setUp(self):
+        """Arrange : Création de 4 joueurs réutilisables."""
+        self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
+        self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Simple")
+        self.j3 = Joueur("Bernard", "Luc", "345678", "Club A", "D0", "2002-01-10", "Simple")
+        self.j4 = Joueur("Petit", "Emma", "456789", "Club C", "C0", "2001-07-03", "Simple")
+
+    def test_creer_matchs_2_joueurs_cree_1_match(self):
+        # Arrange & Act (Poule.__init__ appelle automatiquement creer_matchs)
+        poule = Poule("Poule 1", [self.j1, self.j2])
+
+        # Assert
+        self.assertEqual(len(poule.matchs), 1)
+        self.assertIsInstance(poule.matchs[0], Match)
+        self.assertEqual(poule.matchs[0].joueur1, self.j1)
+        self.assertEqual(poule.matchs[0].joueur2, self.j2)
+        self.assertEqual(poule.matchs[0].poule, "Poule 1")
+
+    def test_creer_matchs_3_joueurs_cree_3_matchs(self):
+        # Arrange & Act
+        poule = Poule("Poule A", [self.j1, self.j2, self.j3])
+        paires_obtenues = [(m.joueur1, m.joueur2) for m in poule.matchs]
+
+        # Assert : Valeurs attendues écrites explicitement (sans boucle de calcul)
+        paires_attendues = [
+            (self.j1, self.j2),
+            (self.j1, self.j3),
+            (self.j2, self.j3),
+        ]
+        self.assertEqual(len(poule.matchs), 3)
+        self.assertEqual(paires_obtenues, paires_attendues)
+
+    def test_creer_matchs_4_joueurs_cree_6_matchs(self):
+        # Arrange & Act
+        poule = Poule("Poule B", [self.j1, self.j2, self.j3, self.j4])
+
+        # Assert
+        self.assertEqual(len(poule.matchs), 6)
+
+    def test_creer_matchs_moins_de_2_joueurs_liste_vide(self):
+        # Arrange & Act
+        poule_vide = Poule("Poule Vide", [])
+        poule_un_joueur = Poule("Poule Solo", [self.j1])
+
+        # Assert
+        self.assertEqual(poule_vide.matchs, [])
+        self.assertEqual(poule_un_joueur.matchs, [])
+
+    def test_creer_matchs_reinitialise_liste_sans_doublons(self):
+        # Arrange : La poule a déjà 3 matchs créés à l'initialisation
+        poule = Poule("Poule 1", [self.j1, self.j2, self.j3])
+
+        # Act : On relance manuellement creer_matchs()
+        poule.creer_matchs()
+
+        # Assert : On doit toujours avoir 3 matchs et non 6
+        self.assertEqual(len(poule.matchs), 3)
 
 
 if __name__ == "__main__":
