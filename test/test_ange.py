@@ -58,6 +58,17 @@ class TestGenererPoules(unittest.TestCase):
         self.assertEqual([p.nom for p in poules], ["Poule 1", "Poule 2"])
         self.assertEqual(poules[0].joueurs, [self.j1, self.j4, self.j5])
         self.assertEqual(poules[1].joueurs, [self.j2, self.j3, self.j6])
+    @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
+    def test_taille_poule_superieure_au_nombre_de_joueurs_cree_une_seule_poule(self, mock_shuffle):
+        poules = self.tournoi.generer_poules(taille_poule=10)
+
+
+        self.assertEqual(len(poules), 1)
+        self.assertEqual(poules[0].nom, "Poule 1")
+        self.assertEqual(poules[0].joueurs, [self.j1, self.j2, self.j3, self.j4, self.j5, self.j6])
+
+
+
 
 
 
