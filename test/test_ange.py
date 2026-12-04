@@ -37,6 +37,19 @@ class TestGenererPoules(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             tournoi_vide.generer_poules(taille_poule=4)
+    @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
+    def test_serpentin_6_joueurs_taille_2_repartit_en_3_poules(self, mock_shuffle):
+        poules = self.tournoi.generer_poules(taille_poule=2)
+
+
+        mock_shuffle.assert_called_once()
+        self.assertEqual(len(poules), 3)
+        self.assertEqual([p.nom for p in poules], ["Poule 1", "Poule 2", "Poule 3"])
+        self.assertEqual(poules[0].joueurs, [self.j1, self.j6])
+        self.assertEqual(poules[1].joueurs, [self.j2, self.j5])
+        self.assertEqual(poules[2].joueurs, [self.j3, self.j4])
+        self.assertEqual(self.tournoi.poules, poules)
+
 
 
 
