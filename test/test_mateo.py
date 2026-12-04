@@ -85,17 +85,16 @@ if __name__ == "__main__":
 class TestCreerMatchs(unittest.TestCase):
 
     def setUp(self):
-        """Arrange : Création de 4 joueurs réutilisables."""
+        # On crée 4 joueurs de base pour tester différentes tailles de poules
         self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
         self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Simple")
         self.j3 = Joueur("Bernard", "Luc", "345678", "Club A", "D0", "2002-01-10", "Simple")
         self.j4 = Joueur("Petit", "Emma", "456789", "Club C", "C0", "2001-07-03", "Simple")
 
     def test_creer_matchs_2_joueurs_cree_1_match(self):
-        # Arrange & Act (Poule.__init__ appelle automatiquement creer_matchs)
+        # Avec 2 joueurs, il ne doit y avoir qu'un seul match créé
         poule = Poule("Poule 1", [self.j1, self.j2])
 
-        # Assert
         self.assertEqual(len(poule.matchs), 1)
         self.assertIsInstance(poule.matchs[0], Match)
         self.assertEqual(poule.matchs[0].joueur1, self.j1)
@@ -103,11 +102,11 @@ class TestCreerMatchs(unittest.TestCase):
         self.assertEqual(poule.matchs[0].poule, "Poule 1")
 
     def test_creer_matchs_3_joueurs_cree_3_matchs(self):
-        # Arrange & Act
+        # Avec 3 joueurs, tout le monde doit s'affronter (3 matchs au total)
         poule = Poule("Poule A", [self.j1, self.j2, self.j3])
         paires_obtenues = [(m.joueur1, m.joueur2) for m in poule.matchs]
 
-        # Assert : Valeurs attendues écrites explicitement (sans boucle de calcul)
+        # On écrit les 3 rencontres attendues à la main
         paires_attendues = [
             (self.j1, self.j2),
             (self.j1, self.j3),
@@ -117,40 +116,31 @@ class TestCreerMatchs(unittest.TestCase):
         self.assertEqual(paires_obtenues, paires_attendues)
 
     def test_creer_matchs_4_joueurs_cree_6_matchs(self):
-        # Arrange & Act
+        # Avec 4 joueurs, on doit avoir 6 matchs en tout
         poule = Poule("Poule B", [self.j1, self.j2, self.j3, self.j4])
 
-        # Assert
         self.assertEqual(len(poule.matchs), 6)
 
     def test_creer_matchs_moins_de_2_joueurs_liste_vide(self):
-        # Arrange & Act
+        # Et si la poule est vide ou n'a qu'un seul joueur, aucun match n'est possible
         poule_vide = Poule("Poule Vide", [])
         poule_un_joueur = Poule("Poule Solo", [self.j1])
 
-        # Assert
         self.assertEqual(poule_vide.matchs, [])
         self.assertEqual(poule_un_joueur.matchs, [])
 
     def test_creer_matchs_reinitialise_liste_sans_doublons(self):
-        # Arrange : La poule a déjà 3 matchs créés à l'initialisation
+        # Si on rappelle creer_matchs() manuellement, ça ne doit pas doubler les matchs
         poule = Poule("Poule 1", [self.j1, self.j2, self.j3])
-
-        # Act : On relance manuellement creer_matchs()
         poule.creer_matchs()
 
-        # Assert : On doit toujours avoir 3 matchs et non 6
         self.assertEqual(len(poule.matchs), 3)
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestRecupJoueursParTableau(unittest.TestCase):
 
     def setUp(self):
-        """Arrange : Prépare un tournoi avec 3 joueurs dans différents tableaux."""
+        # On prépare un tournoi avec 3 joueurs inscrits dans différents tableaux
         self.tournoi = Tournoi()
         self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
         self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Double")
@@ -163,45 +153,34 @@ class TestRecupJoueursParTableau(unittest.TestCase):
         })
 
     def test_tableau_plusieurs_joueurs_renvoie_liste_joueurs(self):
-        # Act
+        # On cherche le tableau "Simple" où il y a 2 joueurs
         resultat = self.tournoi.recup_joueurs_par_tableau("Simple")
 
-        # Assert
         self.assertEqual(len(resultat), 2)
         self.assertIn(self.j1, resultat)
         self.assertIn(self.j3, resultat)
 
     def test_tableau_un_seul_joueur_renvoie_liste_un_element(self):
-        # Act
+        # On cherche le tableau "Double" où il n'y a qu'Alice
         resultat = self.tournoi.recup_joueurs_par_tableau("Double")
 
-        # Assert
         self.assertEqual(resultat, [self.j2])
 
     def test_tableau_inexistant_renvoie_liste_vide(self):
-        # Act
+        # Et si on cherche un tableau qui n'existe pas
         resultat = self.tournoi.recup_joueurs_par_tableau("Vétéran")
 
-        # Assert
         self.assertEqual(resultat, [])
 
     def test_casse_differente_renvoie_liste_vide(self):
-        # Act
+        # Comme le code fait un "==" strict, "simple" en minuscule ne doit rien renvoyer
         resultat = self.tournoi.recup_joueurs_par_tableau("simple")
 
-        # Assert
         self.assertEqual(resultat, [])
 
     def test_tournoi_vide_renvoie_liste_vide(self):
-        # Arrange
+        # Et si le tournoi n'a aucun joueur inscrit
         tournoi_vide = Tournoi()
-
-        # Act
         resultat = tournoi_vide.recup_joueurs_par_tableau("Simple")
 
-        # Assert
         self.assertEqual(resultat, [])
-
-
-if __name__ == "__main__":
-    unittest.main()
