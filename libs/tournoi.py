@@ -130,8 +130,10 @@ class Tournoi:
         
         players.sort(key=lambda joueur: self.cle_classement(joueur.classement))
 
-        # Calcul du nombre total de poules en prenant uniquement la partie entière
-        num_groups = (len(players) + taille_poule - 1) // taille_poule
+        if taille_poule == 4:
+            num_groups = (len(players) + 3) // 4   # arrondi supérieur : poules de 4, et de 3 si besoin
+        else:
+            num_groups = len(players) // 3         # arrondi inférieur : poules de 3, et de 4 si besoin
 
         groups = []
         for i in range(num_groups):
