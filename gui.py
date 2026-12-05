@@ -224,7 +224,15 @@ class InterfaceTournoi(ctk.CTk):
         largeur = self._canvas_poules().winfo_width()
         return max(1, largeur // self.LARGEUR_CARTE)
     
-    
+    def _placer_cartes(self):
+            """Place les cartes en grille (plusieurs lignes si nécessaire)."""
+            for col in range(20):
+                self.zone_poules.grid_columnconfigure(col, weight=0, uniform="")
+            for col in range(self.nb_colonnes):
+                self.zone_poules.grid_columnconfigure(col, weight=1, uniform="poules")
+            for index, cadre in enumerate(self.cadres_poules.values()):
+                cadre.grid(row=index // self.nb_colonnes, column=index % self.nb_colonnes,
+                           padx=8, pady=8, sticky="new")
 
     def afficher_matchs(self):
         for widget in self.zone_matchs.winfo_children():
