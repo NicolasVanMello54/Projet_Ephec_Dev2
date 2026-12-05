@@ -79,6 +79,24 @@ class Tournoi:
             if joueur.tableau_demande == tableau:
                 joueurs_du_tableau.append(joueur)
         return joueurs_du_tableau
+    
+    @staticmethod
+    def cle_classement(classement):
+        """
+        EF5.3 .Tri selon le classement fédéral : plus la clé est petite, plus le joueur est fort.
+        Transforme un classement fédéral en clé de tri : plus la clé est petite, plus le joueur est fort.
+        Ordre : A, B, C, D, E puis NC. Dans une même lettre, le plus petit chiffre est le plus fort
+        (B0 avant B2, C3 avant C8). Un classement inconnu est placé à la fin.
+        """
+        texte = str(classement or "").strip().upper()
+        if texte == "NC":
+            return (5, 0)
+        lettres = "ABCDE"
+        if len(texte) > 0 and texte[0] in lettres:
+            chiffres = texte[1:]
+            numero = int(chiffres) if chiffres.isdigit() else 0
+            return (lettres.index(texte[0]), numero)
+        return (6, 0)
 
 
 
@@ -95,6 +113,14 @@ class Tournoi:
             raise ValueError("Aucun joueur chargé pour créer les poules.")
 
         random.shuffle(players)
+        
+        """
+            # Tri du plus fort au plus faible selon le classement fédéral (EF-05.3).
+            # Le tri garde l'ordre du mélange entre joueurs de même classement :
+            # le hasard ne départage donc que les joueurs de même niveau.
+        """
+        
+        players.sort(key=lambda joueur: self.cle_classement(joueur.classement))
 
         # Calcul du nombre total de poules en prenant uniquement la partie entière
         num_groups = (len(players) + taille_poule - 1) // taille_poule
