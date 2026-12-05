@@ -216,6 +216,15 @@ class InterfaceTournoi(ctk.CTk):
     def _canvas_poules(self):
         """Canvas interne du CTkScrollableFrame : c'est lui qui défile."""
         return self.zone_poules._parent_canvas
+    
+    LARGEUR_CARTE = 230      # largeur approximative d'une carte (pour calculer les colonnes)
+
+    def _calculer_colonnes(self):
+        """Nombre de cartes qui tiennent côte à côte dans la largeur de la zone."""
+        largeur = self._canvas_poules().winfo_width()
+        return max(1, largeur // self.LARGEUR_CARTE)
+    
+    
 
     def afficher_matchs(self):
         for widget in self.zone_matchs.winfo_children():
@@ -311,6 +320,4 @@ class InterfaceTournoi(ctk.CTk):
 
 if __name__ == "__main__":
     app = InterfaceTournoi()
-    app.mainloop()()
-    app.mainloop()()
     app.mainloop()
