@@ -213,6 +213,10 @@ class InterfaceTournoi(ctk.CTk):
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
+    def _canvas_poules(self):
+        """Canvas interne du CTkScrollableFrame : c'est lui qui défile."""
+        return self.zone_poules._parent_canvas
+
     def afficher_matchs(self):
         for widget in self.zone_matchs.winfo_children():
             widget.destroy()
