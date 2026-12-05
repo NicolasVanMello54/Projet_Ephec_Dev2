@@ -101,16 +101,24 @@ class Tournoi:
 
 
     def generer_poules(self, taille_poule=4):
-
-        
-        self._verifier_organisateur()
-        """Mélange les joueurs et les répartit dans des objets Poule selon la méthode du serpentin"""
-        if not isinstance(taille_poule, int) or taille_poule < 2:
-            raise ValueError("La taille d'une poule doit être un entier supérieur ou égal à 2.")
+        """
+        Trie les joueurs par classement et les répartit en poules de 3 ou 4 joueurs
+        selon la méthode du serpentin (EF-05.1, EF-05.3).
+        taille_poule = taille préférée : 4 -> le moins de poules possible, 3 -> le plus possible.
+        """
+        # 1. On vérifie d'abord les données : une demande invalide est refusée pour tout le monde
+        if not isinstance(taille_poule, int) or isinstance(taille_poule, bool) or taille_poule not in (3, 4):
+            raise ValueError("Les poules doivent être de 3 ou 4 joueurs")
 
         players = self.recup_tous_les_joueurs()
         if len(players) == 0:
             raise ValueError("Aucun joueur chargé pour créer les poules.")
+
+        if len(players) in (1, 2, 5):
+            raise ValueError("Impossible de faire des poules de 3 ou 4 joueurs avec "
+                             + str(len(players)) + " joueur(s).")
+
+        self._verifier_organisateur()
 
         random.shuffle(players)
         
