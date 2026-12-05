@@ -133,8 +133,15 @@ class InterfaceTournoi(ctk.CTk):
         if not est_orga:
             ctk.CTkLabel(barre_2, text="(Réservé à l'organisateur)", text_color="gray").pack(side="left", padx=5)
 
-        self.zone_poules = ctk.CTkTextbox(onglet_2, font=ctk.CTkFont(family="Consolas", size=13))
+        """Zone des poules avec barre de défilement verticale"""
+        
+        self.zone_poules = ctk.CTkScrollableFrame(onglet_2)
         self.zone_poules.pack(fill="both", expand=True, padx=10, pady=10)
+        self.cadres_poules = {}     # {nom_poule: carte CTkFrame}
+        self.nb_colonnes = 0
+        self._canvas_poules().bind("<Configure>", self._ajuster_colonnes, add="+")
+        
+        """"Fin zone poules"""
 
         # Onglet 3 : Matchs & Scores
         barre_3 = ctk.CTkFrame(onglet_3)
@@ -171,13 +178,8 @@ class InterfaceTournoi(ctk.CTk):
                 ligne = "- " + j.nom_complet + " | Licence : " + str(j.numero_de_licence) + " | Club : " + str(j.club) + " | Classement : " + str(j.classement) + "\n"
                 self.zone_joueurs.insert("end", ligne)
 
+        self.dessiner_poules()
         if len(self.tournoi.poules) > 0:
-            self.zone_poules.delete("1.0", "end")
-            for poule in self.tournoi.poules:
-                self.zone_poules.insert("end", poule.nom + " :\n")
-                for joueur in poule.joueurs:
-                    self.zone_poules.insert("end", "   - " + joueur.nom_complet + "\n")
-                self.zone_poules.insert("end", "\n")
             self.afficher_matchs()
             self.afficher_classement()
 
@@ -239,6 +241,51 @@ class InterfaceTournoi(ctk.CTk):
             self.nb_colonnes = nb
             self._placer_cartes()
 
+
+    COULEUR_CARTE = ("gray85", "gray20")
+    COULEUR_JOUEUR = ("gray75", "gray28")
+
+    def dessiner_poules(self):
+        """Affiche chaque poule comme une carte, avec un bloc par joueur."""
+        # On garde la position de la barre de défilement pendant qu'on redessine
+        position = self._canvas_poules().yview()[0]
+
+        for widget in self.zone_poules.winfo_children():
+            widget.destroy()
+        self.cadres_poules = {}
+
+        if len(self.tournoi.poules) == 0:
+            ctk.CTkLabel(self.zone_poules, text="Aucune poule pour l'instant.",
+                         text_color="gray60").grid(row=0, column=0, padx=10, pady=20)
+            return
+
+        for poule in self.tournoi.poules:
+            cadre = ctk.CTkFrame(self.zone_poules, corner_radius=10, border_width=2,
+                                 fg_color=self.COULEUR_CARTE, border_color=self.COULEUR_CARTE)
+            self.cadres_poules[poule.nom] = cadre
+
+            ctk.CTkLabel(
+                cadre, text=poule.nom + "  (" + str(len(poule.joueurs)) + " joueurs)",
+                font=ctk.CTkFont(size=15, weight="bold")
+            ).pack(pady=(10, 6), padx=10)
+
+            for joueur in poule.joueurs:
+                ctk.CTkLabel(
+                    cadre,
+                    text=joueur.nom_complet + "\n" + str(joueur.club) + " - " + str(joueur.classement),
+                    corner_radius=6, fg_color=self.COULEUR_JOUEUR,
+                    padx=8, pady=6, justify="left", anchor="w", wraplength=190
+                ).pack(pady=3, padx=8, fill="x")
+
+            ctk.CTkFrame(cadre, height=6, fg_color="transparent").pack()  # marge du bas
+
+        self.nb_colonnes = self._calculer_colonnes()
+        self._placer_cartes()
+
+        # On remet la barre de défilement où elle était, une fois l'affichage recalculé
+        self.after_idle(lambda: self._canvas_poules().yview_moveto(position))
+            
+            
     def afficher_matchs(self):
         for widget in self.zone_matchs.winfo_children():
             widget.destroy()
