@@ -2,7 +2,6 @@ import random
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from libs.tournoi import Tournoi
-
 from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
 from libs.exceptions import AuthentificationError, PermissionRefuseeError
@@ -15,16 +14,13 @@ class InterfaceTournoi(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("TTC Les Raquettes du Bois - Gestion de Tournoi")
-        self.geometry("850x600")
+        self.geometry("1100x700")
+        self.minsize(850, 600)
 
         self.fichier_joueurs = "data/joueurs.xlsx"
         self.auth = GestionAuth()
         self.utilisateur = None
         self.tournoi = Tournoi()
-        # Dans __init__ de gui.py (après self.tournoi = Tournoi()) :
-        dico_joueurs = GestionExcel.lire_joueurs("data/joueurs.xlsx")
-        self.tournoi.ajouter_joueurs(dico_joueurs)
-
         self.cases_scores = []
 
         # On commence toujours par l'écran de connexion (EF-01.1)
@@ -122,41 +118,23 @@ class InterfaceTournoi(ctk.CTk):
         self.zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
 
         # Onglet 2 : Poules (génération réservée à l'organisateur - EF-01.2)
-        barre_2 = ctk.CTkFrame(onglet_2, fg_color="#333333")
+        barre_2 = ctk.CTkFrame(onglet_2)
         barre_2.pack(fill="x", padx=10, pady=10)
-        ctk.CTkLabel(barre_2, text="Joueurs par poule :", text_color="white").pack(side="left", padx=10, pady=10)
-        champ_taille = ctk.CTkEntry(barre_2, width=50, fg_color="#3B3B3B", text_color="white")
-        champ_taille.insert(0, "3")
-        champ_taille.pack(side="left", padx=5, pady=10)
-        ctk.CTkButton(
-            barre_2,
-            text="Générer les poules",
-            command=lambda: self.tournoi.generated_groups(int(champ_taille.get()))
-        ).pack(side="left", padx=15, pady=10)
+        ctk.CTkLabel(barre_2, text="Joueurs par poule :").pack(side="left", padx=10, pady=10)
+        self.champ_taille = ctk.CTkEntry(barre_2, width=50)
+        self.champ_taille.insert(0, "3")
+        self.champ_taille.pack(side="left", padx=5, pady=10)
 
-        ctk.CTkButton(
-            barre_2,
-            text="Exporter en Excel",
-            fg_color="green",
-            command=lambda: self.tournoi.exporter_poules("data/generated_groups.xlsx")
-        ).pack(side="left", padx=5, pady=10)
+        btn_poules = ctk.CTkButton(barre_2, text="Générer les poules", command=self.generer_poules)
+        if not est_orga:
+            btn_poules.configure(state="disabled")
+        btn_poules.pack(side="left", padx=15, pady=10)
 
+        if not est_orga:
+            ctk.CTkLabel(barre_2, text="(Réservé à l'organisateur)", text_color="gray").pack(side="left", padx=5)
 
-        ctk.CTkLabel(barre_2, text="(Glissez-déposez un joueur vers une autre poule)", text_color="gray70").pack(side="right", padx=10)
-
-        zone_poules = ctk.CTkScrollableFrame(onglet_2, orientation="horizontal")
-        zone_poules.pack(fill="both", expand=True, padx=10, pady=10)
-
-        self.tournoi.initialiser_poules(
-            self,
-            champ_taille,
-            zone_poules,
-            "data/joueurs.xlsx",
-            "data/generated_groups.xlsx",
-            self.afficher_matchs
-        )
-
-
+        self.zone_poules = ctk.CTkTextbox(onglet_2, font=ctk.CTkFont(family="Consolas", size=13))
+        self.zone_poules.pack(fill="both", expand=True, padx=10, pady=10)
 
         # Onglet 3 : Matchs & Scores
         barre_3 = ctk.CTkFrame(onglet_3)
@@ -190,7 +168,7 @@ class InterfaceTournoi(ctk.CTk):
             self.zone_joueurs.delete("1.0", "end")
             self.zone_joueurs.insert("end", str(len(joueurs)) + " joueur(s) inscrit(s) :\n\n")
             for j in joueurs:
-                ligne = j.nom_complet + " | Licence : " + str(j.numero_de_licence) + " | Club : " + str(j.club) + " | Classement : " + str(j.classement) + "\n"
+                ligne = "- " + j.nom_complet + " | Licence : " + str(j.numero_de_licence) + " | Club : " + str(j.club) + " | Classement : " + str(j.classement) + "\n"
                 self.zone_joueurs.insert("end", ligne)
 
         if len(self.tournoi.poules) > 0:
@@ -226,7 +204,7 @@ class InterfaceTournoi(ctk.CTk):
                 self.charger_joueurs()
 
             taille = int(self.champ_taille.get())
-            self.tournoi.generated_groups(self.fichier_joueurs, self.fichier_poules, taille)
+            self.tournoi.generer_poules(taille)
             self.rafraichir_vues()
             messagebox.showinfo("Succès", "Les poules et les matchs sont prêts !")
 
@@ -329,4 +307,6 @@ class InterfaceTournoi(ctk.CTk):
 
 if __name__ == "__main__":
     app = InterfaceTournoi()
+    app.mainloop()()
+    app.mainloop()()
     app.mainloop()
