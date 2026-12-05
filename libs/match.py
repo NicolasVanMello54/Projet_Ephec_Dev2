@@ -5,7 +5,8 @@ Différence : joueur1 et joueur2 sont maintenant de vrais objets Joueur et plus 
 """
 
 
-
+from libs.exceptions import PermissionRefuseeError
+from libs.security import utilisateur
 
 class Set:
     def __init__(self,point1, point2):
@@ -39,7 +40,6 @@ class Set:
 
 
 
-
 class Match:
     def __init__(self, joueur1, joueur2, poule):
         # joueur1 et joueur2 sont des objets Joueur (pas juste du texte)
@@ -48,6 +48,7 @@ class Match:
         self.__poule = poule
         self.__score1 = None
         self.__score2 = None
+        self.__termine = False
 
     @property
     def joueur1(self):
@@ -64,20 +65,37 @@ class Match:
     @property
     def score2 (self):
         return self.__score2
+    @property
+    def est_termine(self):
+        return self.__termine
     
     
 
-    def definir_score(self, score1, score2):
-        """Vérifie et enregistre les scores du match"""
+    def definir_score(self, score1, score2, utilisateur=None):
+        """Vérifie les permissions, valide et enregistre les scores du match."""
+        # Si le match est déjà terminé et qu'on essaie de changer le score (CA-01.2 / EF-06.4)
+        if self.__termine and (score1 != self.__score1 or score2 != self.__score2):
+            if utilisateur is None:
+                raise PermissionRefuseeError(
+                    "Accès refusé : seul un organisateur peut modifier un match déjà validé."
+                )
+            utilisateur.verifier_permission("organisateur")
+
         if score1 < 0 or score2 < 0:
             raise ValueError("Les scores ne peuvent pas être négatifs.")
 
-        # pas d'egalité en tenis de table
+        # Pas d'égalité en tennis de table (sauf 0-0 pour un match non joué)
         if (score1 != 0 or score2 != 0) and score1 == score2:
-            raise ValueError("Score invalide pour " + self.joueur1.nom_complet + " vs " + self.joueur2.nom_complet)
+            raise ValueError(
+                "Score invalide pour " + self.joueur1.nom_complet + " vs " + self.joueur2.nom_complet
+            )
 
         self.__score1 = score1
         self.__score2 = score2
+
+        # On verrouille le match uniquement si un vrai score a été saisi (pas 0-0)
+        if score1 != 0 or score2 != 0:
+            self.__termine = True
 
     def get_vainqueur(self):
         """Retourne l'objet Joueur qui a gagné, ou None si le match n'est pas joué"""
