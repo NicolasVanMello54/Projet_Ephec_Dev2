@@ -46,23 +46,44 @@ class GestionExcel:
 
     @staticmethod
     def enregistrer_excel(matchs, fichier_sortie):
-        """Enregistre les matchs et leurs scores dans un fichier Excel"""
+        """Enregistre les matchs, les licences et le détail des sets dans un fichier Excel."""
         workbook = Workbook()
         feuille = workbook.active
         feuille.title = "Matchs et scores"
 
-        feuille.append(["Poule", "Joueur 1", "Score 1", "Score 2", "Joueur 2"])
+        # Titres des colonnes
+        feuille.append([
+            "Poule",
+            "Licence 1",
+            "Joueur 1",
+            "Score 1",
+            "Score 2",
+            "Joueur 2",
+            "Licence 2",
+            "Détail des sets"
+        ])
 
         for match in matchs:
+            # On rassemble les scores de chaque set dans une liste (ex: ["11-7", "9-11", ...])
+            liste_sets = []
+            for s in match.sets:
+                liste_sets.append(f"{s.point1}-{s.point2}")
+
+            # On colle les sets avec " / " entre chaque (reste vide si le match n'est pas joue)
+            detail_sets = " / ".join(liste_sets)
+
             feuille.append([
                 match.poule,
+                match.joueur1.numero_de_licence,
                 match.joueur1.nom_complet,
                 match.score1,
                 match.score2,
-                match.joueur2.nom_complet
+                match.joueur2.nom_complet,
+                match.joueur2.numero_de_licence,
+                detail_sets
             ])
 
-        # Ajuste automatiquement la largeur des colonnes
+        # Ajuste automatiquement la largeur des colonnes selon le texte le plus long
         for colonne in feuille.columns:
             largeur_max = 0
             for cell in colonne:
