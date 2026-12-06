@@ -96,7 +96,31 @@ class Tournoi:
                 return poule
         raise JoueurIntrouvable(f"{joueur.nom_complet} n'est dans aucune poule.")
     
-    
+    def deplacer_joueur(self, joueur, nom_poule_cible):
+        """
+        Déplace un joueur de sa poule actuelle vers une autre poule (réservé à l'organisateur).
+        Les matchs des deux poules concernées sont recréés, donc leurs scores sont remis à zéro.
+        Si la poule de départ devient vide, elle est supprimée.
+        Retourne True si le joueur a été déplacé, False s'il était déjà dans cette poule.
+        """
+        self._verifier_organisateur()
+
+        poule_source = self.recup_poule_du_joueur(joueur)
+        poule_cible = self.recup_poule(nom_poule_cible)
+
+        if poule_source is poule_cible:
+            return False
+
+        poule_source.joueurs.remove(joueur)
+        poule_cible.joueurs.append(joueur)
+
+        poule_source.creer_matchs()
+        poule_cible.creer_matchs()
+
+        if len(poule_source.joueurs) == 0:
+            self.poules.remove(poule_source)
+
+        return True
     """"Fin"""
     
     
