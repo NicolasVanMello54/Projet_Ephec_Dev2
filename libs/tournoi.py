@@ -80,6 +80,8 @@ class Tournoi:
                 joueurs_du_tableau.append(joueur)
         return joueurs_du_tableau
     
+    
+    
     @staticmethod
     def cle_classement(classement):
         """
