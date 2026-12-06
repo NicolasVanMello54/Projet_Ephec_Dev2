@@ -27,8 +27,37 @@ class TestDeplacerJoueur(unittest.TestCase):
         self.assertNotIn(joueur, self.poule1.joueurs)
         self.assertIn(joueur, self.poule2.joueurs)
         self.assertEqual(self.tournoi.recup_poule_du_joueur(joueur), self.poule2)
+        
+    def test_les_matchs_des_deux_poules_sont_recrees(self):
+        joueur = self.poule1.joueurs[0]
 
-   
+        self.tournoi.deplacer_joueur(joueur, "Poule 2")
+
+        self.assertEqual(len(self.poule1.matchs), 1)   # 2 joueurs : 1 match
+        self.assertEqual(len(self.poule2.matchs), 6)   # 4 joueurs : 6 matchs
+
+    def test_deplacer_dans_sa_propre_poule_ne_change_rien(self):
+        joueur = self.poule1.joueurs[0]
+
+        self.assertFalse(self.tournoi.deplacer_joueur(joueur, "Poule 1"))
+        self.assertEqual(len(self.poule1.joueurs), 3)
+
+    def test_une_poule_videe_est_supprimee(self):
+        for joueur in list(self.poule1.joueurs):
+            self.tournoi.deplacer_joueur(joueur, "Poule 2")
+
+        self.assertEqual([p.nom for p in self.tournoi.poules], ["Poule 2"])
+        self.assertEqual(len(self.poule2.joueurs), 6)
+
+    def test_poule_inexistante_leve_value_error(self):
+        with self.assertRaises(ValueError):
+            self.tournoi.deplacer_joueur(self.poule1.joueurs[0], "Poule 9")
+
+    def test_comite_ne_peut_pas_deplacer(self):
+        self.tournoi.definir_utilisateur(Utilisateur("comite", "comite"))
+
+        with self.assertRaises(PermissionRefuseeError):
+            self.tournoi.deplacer_joueur(self.poule1.joueurs[0], "Poule 2")
 
 
 if __name__ == "__main__":
