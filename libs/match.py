@@ -6,7 +6,6 @@ Différence : joueur1 et joueur2 sont maintenant de vrais objets Joueur et plus 
 
 
 from libs.exceptions import PermissionRefuseeError
-from libs.security import utilisateur
 
 class Set:
     def __init__(self,point1, point2):
@@ -40,14 +39,14 @@ class Set:
 
 
 
+
 class Match:
     def __init__(self, joueur1, joueur2, poule):
         # joueur1 et joueur2 sont des objets Joueur (pas juste du texte)
         self.__joueur1 = joueur1
         self.__joueur2 = joueur2
         self.__poule = poule
-        self.__score1 = None
-        self.__score2 = None
+        self.__sets = []
         self.__termine = False
 
     @property
@@ -60,54 +59,80 @@ class Match:
     def poule(self):
         return self.__poule
     @property
-    def score1 (self):
-        return self.__score1
+    def sets(self):
+        return self.__sets.copy()
     @property
-    def score2 (self):
-        return self.__score2
+    def score1(self):
+        return sum(1 for set_joue in self.__sets
+                   if set_joue.gagnant_set() == 1)
+    @property
+    def score2(self):
+        return sum(1 for set_joue in self.__sets
+                   if set_joue.gagnant_set() == 2)
     @property
     def est_termine(self):
         return self.__termine
-    
-    
 
-    def definir_score(self, score1, score2, utilisateur=None):
-        """Vérifie les permissions, valide et enregistre les scores du match."""
-        # Si le match est déjà terminé et qu'on essaie de changer le score (CA-01.2 / EF-06.4)
-        if self.__termine and (score1 != self.__score1 or score2 != self.__score2):
+    def ajouter_set(self, point1, point2):
+        if self.__termine:
+            raise ValueError("Ce match est déjà terminé.")
+        if len(self.__sets) >= 5:
+            raise ValueError("Un match ne peut pas dépasser 5 sets.")
+        nouveau_set = Set(point1, point2)
+        self.__sets.append(nouveau_set)
+
+        if self.score1 == 3 or self.score2 == 3:
+            self.__termine = True
+
+    def definir_score(self, nouveaux_sets, utilisateur=None):
+        if self.__termine:
             if utilisateur is None:
                 raise PermissionRefuseeError(
-                    "Accès refusé : seul un organisateur peut modifier un match déjà validé."
+                    "Seul un organisateur peut modifier un match terminé."
                 )
             utilisateur.verifier_permission("organisateur")
 
-        if score1 < 0 or score2 < 0:
-            raise ValueError("Les scores ne peuvent pas être négatifs.")
+        if not 3 <= len(nouveaux_sets) <= 5:
+            raise ValueError("Un match doit comporter entre 3 et 5 sets.")
 
-        # Pas d'égalité en tennis de table (sauf 0-0 pour un match non joué)
-        if (score1 != 0 or score2 != 0) and score1 == score2:
-            raise ValueError(
-                "Score invalide pour " + self.joueur1.nom_complet + " vs " + self.joueur2.nom_complet
-            )
+        sets_valides = [Set(p1, p2) for p1, p2 in nouveaux_sets]
 
-        self.__score1 = score1
-        self.__score2 = score2
+        score1 = sum(1 for s in sets_valides if s.gagnant_set() == 1)
+        score2 = sum(1 for s in sets_valides if s.gagnant_set() == 2)
 
-        # On verrouille le match uniquement si un vrai score a été saisi (pas 0-0)
-        if score1 != 0 or score2 != 0:
-            self.__termine = True
+        if max(score1, score2) != 3:
+            raise ValueError("Un joueur doit gagner exactement 3 sets.")
+
+        self.__sets = sets_valides
+        self.__termine = True
+
+    def enregistrer_forfait(self, joueur_absent):
+        if self.__termine:
+            raise ValueError("Ce match est déjà terminé.")
+
+        if joueur_absent is self.__joueur1:
+            points = (0, 11)
+        elif joueur_absent is self.__joueur2:
+            points = (11, 0)
+        else:
+            raise ValueError("Ce joueur ne participe pas à ce match.")
+
+        for _ in range(3):
+            nouveau_set = Set(points[0], points[1])
+            self.__sets.append(nouveau_set)
+
+        self.__termine = True
 
     def get_vainqueur(self):
-        """Retourne l'objet Joueur qui a gagné, ou None si le match n'est pas joué"""
-        if self.score1 is None or self.score2 is None:
+        if not self.__termine:
             return None
+
         if self.score1 > self.score2:
             return self.joueur1
         elif self.score2 > self.score1:
             return self.joueur2
+
         return None
-
-
 
 
 
