@@ -79,25 +79,81 @@ class Tournoi:
             if joueur.tableau_demande == tableau:
                 joueurs_du_tableau.append(joueur)
         return joueurs_du_tableau
+    
+    """Methodes de deplacement manuel du joueur"""
+    
+    def recup_poule(self, nom_poule):
+        """Retourne l'objet Poule qui porte ce nom."""
+        for poule in self.poules:
+            if poule.nom == nom_poule:
+                return poule
+        raise ValueError(f"La poule '{nom_poule}' n'existe pas.")
+
+    def recup_poule_du_joueur(self, joueur):
+        """Retourne la poule dans laquelle se trouve le joueur."""
+        for poule in self.poules:
+            if joueur in poule.joueurs:
+                return poule
+        raise JoueurIntrouvable(f"{joueur.nom_complet} n'est dans aucune poule.")
+    
+    
+    """"Fin"""
+    
+    
+    @staticmethod
+    def cle_classement(classement):
+        """
+        EF5.3 .Tri selon le classement fédéral : plus la clé est petite, plus le joueur est fort.
+        Transforme un classement fédéral en clé de tri : plus la clé est petite, plus le joueur est fort.
+        Ordre : A, B, C, D, E puis NC. Dans une même lettre, le plus petit chiffre est le plus fort
+        (B0 avant B2, C3 avant C8). Un classement inconnu est placé à la fin.
+        """
+        texte = str(classement or "").strip().upper()
+        if texte == "NC":
+            return (5, 0)
+        lettres = "ABCDE"
+        if len(texte) > 0 and texte[0] in lettres:
+            chiffres = texte[1:]
+            numero = int(chiffres) if chiffres.isdigit() else 0
+            return (lettres.index(texte[0]), numero)
+        return (6, 0)
 
 
 
     def generer_poules(self, taille_poule=4):
-
-        
-        self._verifier_organisateur()
-        """Mélange les joueurs et les répartit dans des objets Poule selon la méthode du serpentin"""
-        if not isinstance(taille_poule, int) or taille_poule < 2:
-            raise ValueError("La taille d'une poule doit être un entier supérieur ou égal à 2.")
+        """
+        Trie les joueurs par classement et les répartit en poules de 3 ou 4 joueurs
+        selon la méthode du serpentin (EF-05.1, EF-05.3).
+        taille_poule = taille préférée : 4 -> le moins de poules possible, 3 -> le plus possible.
+        """
+        # 1. On vérifie d'abord les données : une demande invalide est refusée pour tout le monde
+        if not isinstance(taille_poule, int) or isinstance(taille_poule, bool) or taille_poule not in (3, 4):
+            raise ValueError("Les poules doivent être de 3 ou 4 joueurs")
 
         players = self.recup_tous_les_joueurs()
         if len(players) == 0:
             raise ValueError("Aucun joueur chargé pour créer les poules.")
 
-        random.shuffle(players)
+        if len(players) in (1, 2, 5):
+            raise ValueError("Impossible de faire des poules de 3 ou 4 joueurs avec "
+                             + str(len(players)) + " joueur(s).")
 
-        # Calcul du nombre total de poules en prenant uniquement la partie entière
-        num_groups = (len(players) + taille_poule - 1) // taille_poule
+        self._verifier_organisateur()
+
+        random.shuffle(players)
+        
+        """
+            # Tri du plus fort au plus faible selon le classement fédéral (EF-05.3).
+            # Le tri garde l'ordre du mélange entre joueurs de même classement :
+            # le hasard ne départage donc que les joueurs de même niveau.
+        """
+        
+        players.sort(key=lambda joueur: self.cle_classement(joueur.classement))
+
+        if taille_poule == 4:
+            num_groups = (len(players) + 3) // 4   # arrondi supérieur : poules de 4, et de 3 si besoin
+        else:
+            num_groups = len(players) // 3         # arrondi inférieur : poules de 3, et de 4 si besoin
 
         groups = []
         for i in range(num_groups):

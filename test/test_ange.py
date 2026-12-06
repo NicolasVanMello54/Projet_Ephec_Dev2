@@ -3,13 +3,15 @@ from libs.exceptions import DatasheetError, InputTypeError, JoueurIntrouvable, A
 from unittest.mock import patch
 from libs.joueur import Joueur
 from libs.tournoi import Tournoi
+from libs.security.utilisateur import Utilisateur
 
 
 # classe de tests pour la fonction generer_poules
 class TestGenererPoules(unittest.TestCase):
 
     def setUp(self):
-        self.tournoi = Tournoi()
+        # La génération des poules est réservée à l'organisateur
+        self.tournoi = Tournoi(Utilisateur("admin", "organisateur"))
         self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
         self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Double")
         self.j3 = Joueur("Bernard", "Luc", "345678", "Club A", "D0", "2002-01-10", "Simple")
@@ -27,7 +29,7 @@ class TestGenererPoules(unittest.TestCase):
         })
 
     def test_taille_poule_invalide_leve_value_error(self):
-        for mauvaise_taille in [0, 1, -2, 3.5, "4", None]:
+        for mauvaise_taille in [0, 1, 2, 5, 10, -2, 3.5, "4", None]:
             with self.subTest(taille_poule=mauvaise_taille):
                 with self.assertRaises(ValueError):
                     self.tournoi.generer_poules(taille_poule=mauvaise_taille)
@@ -39,35 +41,39 @@ class TestGenererPoules(unittest.TestCase):
         with self.assertRaises(ValueError):
             tournoi_vide.generer_poules(taille_poule=4)
     @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
-    def test_serpentin_6_joueurs_taille_2_repartit_en_3_poules(self, mock_shuffle):
-        poules = self.tournoi.generer_poules(taille_poule=2)
-
+    def test_serpentin_6_joueurs_taille_3_repartit_en_2_poules(self, mock_shuffle):
+        # Ordre après tri par classement (EF-05.3) : j5 (B2), j2 (B4), j4 (C0), j1 (C2), j3 (D0), j6 (D2)
+        # Serpentin : Poule 1, Poule 2, puis retour Poule 2, Poule 1, puis Poule 1, Poule 2
+        poules = self.tournoi.generer_poules(taille_poule=3)
 
         mock_shuffle.assert_called_once()
-        self.assertEqual(len(poules), 3)
-        self.assertEqual([p.nom for p in poules], ["Poule 1", "Poule 2", "Poule 3"])
-        self.assertEqual(poules[0].joueurs, [self.j1, self.j6])
-        self.assertEqual(poules[1].joueurs, [self.j2, self.j5])
-        self.assertEqual(poules[2].joueurs, [self.j3, self.j4])
-        self.assertEqual(self.tournoi.poules, poules)
-    @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
-    def test_serpentin_6_joueurs_taille_4_repartit_en_2_poules(self, mock_shuffle):
-        poules = self.tournoi.generer_poules(taille_poule=4)
-
-
         self.assertEqual(len(poules), 2)
         self.assertEqual([p.nom for p in poules], ["Poule 1", "Poule 2"])
-        self.assertEqual(poules[0].joueurs, [self.j1, self.j4, self.j5])
-        self.assertEqual(poules[1].joueurs, [self.j2, self.j3, self.j6])
+        self.assertEqual(poules[0].joueurs, [self.j5, self.j1, self.j3])
+        self.assertEqual(poules[1].joueurs, [self.j2, self.j4, self.j6])
+        self.assertEqual(self.tournoi.poules, poules)
+
     @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
-    def test_taille_poule_superieure_au_nombre_de_joueurs_cree_une_seule_poule(self, mock_shuffle):
-        poules = self.tournoi.generer_poules(taille_poule=10)
+    def test_serpentin_6_joueurs_taille_4_pas_de_poule_de_2(self, mock_shuffle):
+        poules = self.tournoi.generer_poules(taille_poule=4)
 
+        self.assertEqual([len(p.joueurs) for p in poules], [3, 3])
+        self.assertEqual(poules[0].joueurs, [self.j5, self.j1, self.j3])
+        self.assertEqual(poules[1].joueurs, [self.j2, self.j4, self.j6])
 
-        self.assertEqual(len(poules), 1)
-        self.assertEqual(poules[0].nom, "Poule 1")
-        self.assertEqual(poules[0].joueurs, [self.j1, self.j2, self.j3, self.j4, self.j5, self.j6])
+    def test_12_joueurs_taille_4_ou_3(self):
+        joueurs = {}
+        for i in range(12):
+            joueurs[str(i)] = Joueur("Nom" + str(i), "Prenom", str(i), "Club " + str(i), "C" + str(i),
+                                     "2000-01-01", "Simple")
+        self.tournoi.ajouter_joueurs(joueurs)
+        self.assertEqual([len(p.joueurs) for p in self.tournoi.generer_poules(taille_poule=4)], [4, 4, 4])
+        self.assertEqual([len(p.joueurs) for p in self.tournoi.generer_poules(taille_poule=3)], [3, 3, 3, 3])
 
+    def test_5_joueurs_impossible_leve_value_error(self):
+        del self.tournoi.joueurs["678901"]
+        with self.assertRaises(ValueError):
+            self.tournoi.generer_poules(taille_poule=4)
 
 
 
