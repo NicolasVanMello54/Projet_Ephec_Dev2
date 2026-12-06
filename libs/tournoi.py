@@ -80,6 +80,24 @@ class Tournoi:
                 joueurs_du_tableau.append(joueur)
         return joueurs_du_tableau
     
+    """Methodes de deplacement manuel du joueur"""
+    
+    def recup_poule(self, nom_poule):
+        """Retourne l'objet Poule qui porte ce nom."""
+        for poule in self.poules:
+            if poule.nom == nom_poule:
+                return poule
+        raise ValueError(f"La poule '{nom_poule}' n'existe pas.")
+
+    def recup_poule_du_joueur(self, joueur):
+        """Retourne la poule dans laquelle se trouve le joueur."""
+        for poule in self.poules:
+            if joueur in poule.joueurs:
+                return poule
+        raise JoueurIntrouvable(f"{joueur.nom_complet} n'est dans aucune poule.")
+    
+    
+    """"Fin"""
     
     
     @staticmethod
