@@ -18,6 +18,15 @@ class TestDeplacerJoueur(unittest.TestCase):
         self.tournoi.generer_poules(taille_poule=3)   # 2 poules de 3
         self.poule1 = self.tournoi.recup_poule("Poule 1")
         self.poule2 = self.tournoi.recup_poule("Poule 2")
+        
+    def test_le_joueur_change_de_poule(self):
+        joueur = self.poule1.joueurs[0]
+
+        self.assertTrue(self.tournoi.deplacer_joueur(joueur, "Poule 2"))
+
+        self.assertNotIn(joueur, self.poule1.joueurs)
+        self.assertIn(joueur, self.poule2.joueurs)
+        self.assertEqual(self.tournoi.recup_poule_du_joueur(joueur), self.poule2)
 
    
 
