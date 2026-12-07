@@ -294,68 +294,188 @@ class InterfaceTournoi(ctk.CTk):
         est_orga = self.utilisateur.est_organisateur()
 
         for match in self.tournoi.recup_tous_les_matchs():
-            ligne = ctk.CTkFrame(self.zone_matchs)
-            ligne.pack(fill="x", pady=4, padx=5)
+            carte = ctk.CTkFrame(self.zone_matchs)
+            carte.pack(fill="x", pady=6, padx=5)
 
-            ctk.CTkLabel(ligne, text="[" + match.poule + "]", width=80).pack(side="left", padx=5)
-            ctk.CTkLabel(ligne, text=match.joueur1.nom_complet, width=170, anchor="e").pack(side="left", padx=5)
+            # Ligne 1 : poule, noms des joueurs et score en sets si le match est fini
+            ligne_haut = ctk.CTkFrame(carte, fg_color="transparent")
+            ligne_haut.pack(fill="x", padx=8, pady=(6, 2))
 
-            val1 = str(match.score1) if match.score1 is not None else "0"
-            val2 = str(match.score2) if match.score2 is not None else "0"
+            score_global = f"{match.score1} - {match.score2}" if match.est_termine else "vs"
+            ctk.CTkLabel(ligne_haut, text=f"[{match.poule}]", width=75, anchor="w").pack(side="left")
 
-            case_1 = ctk.CTkEntry(ligne, width=45, justify="center")
-            case_1.insert(0, val1)
-            case_1.pack(side="left", padx=5)
+            label_match = ctk.CTkLabel(
+                ligne_haut,
+                text=f"{match.joueur1.nom_complet}   {score_global}   {match.joueur2.nom_complet}",
+                font=ctk.CTkFont(weight="bold")
+            )
+            label_match.pack(side="left", padx=10)
 
-            ctk.CTkLabel(ligne, text="-").pack(side="left")
+            verrouille = match.est_termine and not est_orga
+            label_statut = ctk.CTkLabel(
+                ligne_haut,
+                text="Validé" if verrouille else "",
+                text_color="gray"
+            )
+            label_statut.pack(side="right", padx=8)
 
-            case_2 = ctk.CTkEntry(ligne, width=45, justify="center")
-            case_2.insert(0, val2)
-            case_2.pack(side="left", padx=5)
+            # Ligne 2 : les 5 sets possibles (les sets non joues restent vides)
+            ligne_sets = ctk.CTkFrame(carte, fg_color="transparent")
+            ligne_sets.pack(fill="x", padx=8, pady=(2, 8))
 
-            ctk.CTkLabel(ligne, text=match.joueur2.nom_complet, width=170, anchor="w").pack(side="left", padx=5)
+            champs_sets = []
+            for i in range(5):
+                ctk.CTkLabel(ligne_sets, text=f"S{i + 1}:").pack(side="left", padx=(8, 2))
 
-            # CA-06.2 / CA-01.2 : Un match validé est verrouillé pour le profil Comité
-            if match.est_termine and not est_orga:
-                case_1.configure(state="disabled")
-                case_2.configure(state="disabled")
-                ctk.CTkLabel(ligne, text="Validé", text_color="gray").pack(side="left", padx=8)
+                case_1 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
+                case_2 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
 
-            self.cases_scores.append((match, case_1, case_2))
+                # si le match a deja des sets en memoire, on les reaffiche
+                if i < len(match.sets):
+                    case_1.insert(0, str(match.sets[i].point1))
+                    case_2.insert(0, str(match.sets[i].point2))
+
+                if verrouille:
+                    case_1.configure(state="disabled")
+                    case_2.configure(state="disabled")
+
+                case_1.pack(side="left", padx=2)
+                ctk.CTkLabel(ligne_sets, text="-").pack(side="left")
+                case_2.pack(side="left", padx=2)
+
+                champs_sets.append((case_1, case_2))
+
+            btn_valider = ctk.CTkButton(ligne_sets, text="Valider", width=70)
+            btn_valider.configure(
+                command=lambda m=match, c=champs_sets, lm=label_match, ls=label_statut, b=btn_valider:
+                    self.sauvegarder_un_match(m, c, lm, ls, b)
+            )
+            if verrouille:
+                btn_valider.configure(state="disabled")
+            btn_valider.pack(side="right", padx=8)
+
+            self.cases_scores.append((match, champs_sets))
+    def _lire_sets(self, champs_sets):
+        # lit les cases d'un match et renvoie une liste de tuples [(p1, p2), ...]
+        sets_saisis = []
+        for i, (case_1, case_2) in enumerate(champs_sets, start=1):
+            t1 = case_1.get().strip()
+            t2 = case_2.get().strip()
+
+            # si les deux cases sont vides, le set n'a juste pas ete joue
+            if t1 == "" and t2 == "":
+                continue
+
+            if t1 == "" or t2 == "":
+                raise ValueError(f"Le set {i} est incomplet.")
+
+            try:
+                p1 = int(t1)
+                p2 = int(t2)
+            except ValueError:
+                raise ValueError(f"Set {i} : entrez uniquement des chiffres.")
+
+            sets_saisis.append((p1, p2))
+
+        return sets_saisis
+
+    def sauvegarder_un_match(self, match, champs_sets, label_match, label_statut, btn_valider):
+        try:
+            sets_saisis = self._lire_sets(champs_sets)
+            if len(sets_saisis) == 0:
+                messagebox.showwarning("Attention", "Entrez au moins 3 sets pour ce match.")
+                return
+
+            match.definir_score(sets_saisis, self.utilisateur)
+
+            # on met juste a jour la carte de ce match sans effacer les autres
+            label_match.configure(
+                text=f"{match.joueur1.nom_complet}   {match.score1} - {match.score2}   {match.joueur2.nom_complet}"
+            )
+
+            # si c'est le comite, on bloque les cases du match qu'il vient de valider
+            if not self.utilisateur.est_organisateur():
+                for case_1, case_2 in champs_sets:
+                    case_1.configure(state="disabled")
+                    case_2.configure(state="disabled")
+                btn_valider.configure(state="disabled")
+                label_statut.configure(text="Validé")
+
+            self.afficher_classement()
+
+        except (PermissionRefuseeError, ValueError) as erreur:
+            messagebox.showerror(
+                "Erreur",
+                f"{match.joueur1.nom_complet} vs {match.joueur2.nom_complet} :\n{erreur}"
+            )
 
     def remplir_scores_test(self):
         if len(self.cases_scores) == 0:
             messagebox.showwarning("Attention", "Générez d'abord les poules dans l'onglet 2.")
             return
 
-        scores_possibles = [(3, 0), (3, 1), (3, 2), (0, 3), (1, 3), (2, 3)]
-        for match, case_1, case_2 in self.cases_scores:
-            choix = random.choice(scores_possibles)
-            case_1.delete(0, "end")
-            case_1.insert(0, str(choix[0]))
-            case_2.delete(0, "end")
-            case_2.insert(0, str(choix[1]))
+        est_orga = self.utilisateur.est_organisateur()
+        for match, champs_sets in self.cases_scores:
+            if match.est_termine and not est_orga:
+                continue
 
+            for case_1, case_2 in champs_sets:
+                case_1.delete(0, "end")
+                case_2.delete(0, "end")
+
+            s1, s2 = 0, 0
+            index_set = 0
+            while s1 < 3 and s2 < 3:
+                perdant = random.randint(0, 9)
+                if random.choice([True, False]):
+                    p1, p2 = 11, perdant
+                    s1 += 1
+                else:
+                    p1, p2 = perdant, 11
+                    s2 += 1
+
+                case_1, case_2 = champs_sets[index_set]
+                case_1.insert(0, str(p1))
+                case_2.insert(0, str(p2))
+                index_set += 1
     def sauvegarder_scores(self):
         if len(self.cases_scores) == 0:
             messagebox.showwarning("Attention", "Générez d'abord les poules.")
             return
 
-        try:
-            for match, case_1, case_2 in self.cases_scores:
-                s1 = int(case_1.get())
-                s2 = int(case_2.get())
-                match.definir_score(s1, s2, self.utilisateur)
+        nb_enregistres = 0
+        est_orga = self.utilisateur.est_organisateur()
+        match_actuel = None
 
-            # On rafraîchit pour verrouiller les matchs nouvellement validés si c'est le comité
+        try:
+            for match, champs_sets in self.cases_scores:
+                match_actuel = match
+                if match.est_termine and not est_orga:
+                    continue
+
+                sets_saisis = self._lire_sets(champs_sets)
+                if len(sets_saisis) == 0:
+                    continue
+
+                match.definir_score(sets_saisis, self.utilisateur)
+                nb_enregistres += 1
+
+            if nb_enregistres == 0:
+                messagebox.showinfo("Info", "Aucun score à enregistrer.")
+                return
+
             self.afficher_matchs()
             self.afficher_classement()
-            messagebox.showinfo("Succès", "Scores enregistrés et classement mis à jour !")
+            messagebox.showinfo("Succès", f"{nb_enregistres} match(s) enregistré(s) !")
 
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
         except ValueError as erreur:
-            messagebox.showerror("Erreur", str(erreur))
+            # si des matchs avant l'erreur ont deja ete sauves, on met quand meme le classement a jour
+            if nb_enregistres > 0:
+                self.afficher_classement()
+            nom_match = f"{match_actuel.joueur1.nom_complet} vs {match_actuel.joueur2.nom_complet}"
+            messagebox.showerror("Erreur de saisie", f"{nom_match} :\n{erreur}")
 
     def afficher_classement(self):
         resultat = self.tournoi.determiner_classement_complet()
@@ -376,7 +496,6 @@ class InterfaceTournoi(ctk.CTk):
         if destination != "":
             GestionExcel.enregistrer_excel(matchs, destination)
             messagebox.showinfo("Export réussi", "Fichier sauvegardé sous :\n" + destination)
-
 
 if __name__ == "__main__":
     app = InterfaceTournoi()

@@ -95,16 +95,29 @@ class Match:
         if not 3 <= len(nouveaux_sets) <= 5:
             raise ValueError("Un match doit comporter entre 3 et 5 sets.")
 
-        sets_valides = [Set(p1, p2) for p1, p2 in nouveaux_sets]
+        sets_valides = []
+        score1 = 0
+        score2 = 0
 
-        score1 = sum(1 for s in sets_valides if s.gagnant_set() == 1)
-        score2 = sum(1 for s in sets_valides if s.gagnant_set() == 2)
+        for p1, p2 in nouveaux_sets:
+            # si un joueur a deja 3 sets, on ne peut pas en rajouter derriere
+            if score1 == 3 or score2 == 3:
+                raise ValueError("Le match s'arrête dès qu'un joueur a 3 sets gagnants.")
 
-        if max(score1, score2) != 3:
-            raise ValueError("Un joueur doit gagner exactement 3 sets.")
+            s = Set(p1, p2)
+            sets_valides.append(s)
+
+            if s.gagnant_set() == 1:
+                score1 += 1
+            else:
+                score2 += 1
+
+        if score1 != 3 and score2 != 3:
+            raise ValueError("Un joueur doit gagner 3 sets pour finir le match.")
 
         self.__sets = sets_valides
         self.__termine = True
+
 
     def enregistrer_forfait(self, joueur_absent):
         if self.__termine:
