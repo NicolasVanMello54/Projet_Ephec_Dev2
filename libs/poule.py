@@ -358,9 +358,26 @@ class Poule:
 
         return resultat
 
-    def determiner_classement(self):
-        """Retourne le classement complet des joueurs de la poule."""
+    def determiner_classement(self, tirages_manuels=None, utilisateur=None):
+        """Retourne le classement complet des joueurs de la poule.
 
+En cas d'égalité persistante, l'organisateur peut fournir
+l'ordre des joueurs obtenu par tirage au sort.
+
+tirages_manuels est un dictionnaire :
+{
+    (licence1, licence2, ...): [licence_dans_l'ordre, ...]
+}
+"""
+        if tirages_manuels is None:
+            tirages_manuels = {}
+        if tirages_manuels:
+            if utilisateur is None:
+                raise PermissionRefuseeError(
+                    "Seul l'organisateur peut valider un tirage manuel."
+                )
+
+            utilisateur.verifier_permission("organisateur")
         if not self.joueurs:
             return []
 
@@ -480,6 +497,44 @@ class Poule:
                     groupes_points.setdefault(rapport, []).append(joueur)
 
                 for rapport_points in sorted(groupes_points, reverse=True):
-                    classement.append(groupes_points[rapport_points])
+                    joueurs_egaux = groupes_points[rapport_points]
+
+                    if len(joueurs_egaux) == 1:
+                        classement.append(joueurs_egaux)
+                        continue
+
+                    # L'égalité persiste : vérifier si un tirage manuel a été fourni.
+                    licences = tuple(sorted(
+                        joueur.numero_de_licence for joueur in joueurs_egaux
+                    ))
+
+                    ordre_tirage = tirages_manuels.get(licences)
+
+                    if ordre_tirage is None:
+                        # Aucun tirage fourni : on conserve le groupe à égalité.
+                        classement.append(joueurs_egaux)
+                        continue
+
+                    licences_attendues = {
+                        joueur.numero_de_licence for joueur in joueurs_egaux
+                    }
+
+                    if (
+                            len(ordre_tirage) != len(joueurs_egaux)
+                            or set(ordre_tirage) != licences_attendues
+                    ):
+                        raise ValueError(
+                            "L'ordre du tirage doit contenir exactement "
+                            "les licences des joueurs à égalité, sans doublon."
+                        )
+
+                    joueurs_par_licence = {
+                        joueur.numero_de_licence: joueur
+                        for joueur in joueurs_egaux
+                    }
+
+                    # Ajouter chaque joueur dans l'ordre tiré au sort.
+                    for licence in ordre_tirage:
+                        classement.append([joueurs_par_licence[licence]])
 
         return classement

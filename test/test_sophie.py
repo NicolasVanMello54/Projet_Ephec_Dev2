@@ -11,6 +11,7 @@ from libs.exceptions import JoueurIntrouvable
 from libs.tableau_final import TableauFinal
 
 
+
 # --------------------------------------------------
 # UTILISATEURS DE TEST
 # --------------------------------------------------
@@ -540,6 +541,82 @@ class TestPoule(unittest.TestCase):
             "Après confrontation directe, Alice Martin est devant.",
             resultat
         )
+    def creer_poule_avec_egalite_persistante(self):
+        """Crée trois joueurs à égalité après tous les critères."""
+
+        clara = creer_joueur("Durand", "Clara", "333")
+
+        poule = Poule(
+            "Poule Tirage",
+            [self.alice, self.bob, clara]
+        )
+
+        # Alice bat Bob.
+        terminer_match(poule.matchs[0])
+
+        # Clara bat Alice.
+        match = poule.matchs[1]
+        match.ajouter_set(8, 11, COMITE)
+        match.ajouter_set(6, 11, COMITE)
+        match.ajouter_set(9, 11, COMITE)
+
+        # Bob bat Clara.
+        terminer_match(poule.matchs[2])
+
+        return poule, clara
+
+    def test_classement_egalite_sans_tirage_manuel(self):
+        poule, clara = self.creer_poule_avec_egalite_persistante()
+
+        classement = poule.determiner_classement()
+
+        self.assertEqual(len(classement), 1)
+        self.assertCountEqual(
+            classement[0],
+            [self.alice, self.bob, clara]
+        )
+
+    def test_classement_avec_tirage_manuel(self):
+        poule, clara = self.creer_poule_avec_egalite_persistante()
+
+        tirages = {
+            ("111", "222", "333"): ["222", "333", "111"]
+        }
+
+        classement = poule.determiner_classement(
+            tirages,
+            ORGANISATEUR
+        )
+
+        self.assertEqual(classement[0], [self.bob])
+        self.assertEqual(classement[1], [clara])
+        self.assertEqual(classement[2], [self.alice])
+
+    def test_classement_refuse_tirage_invalide(self):
+        poule, clara = self.creer_poule_avec_egalite_persistante()
+
+        tirages = {
+            ("111", "222", "333"): ["222", "222", "111"]
+        }
+
+        with self.assertRaises(ValueError):
+            poule.determiner_classement(
+                tirages,
+                ORGANISATEUR
+            )
+
+    def test_comite_ne_peut_pas_valider_tirage_manuel(self):
+        poule, clara = self.creer_poule_avec_egalite_persistante()
+
+        tirages = {
+            ("111", "222", "333"): ["222", "333", "111"]
+        }
+
+        with self.assertRaises(PermissionRefuseeError):
+            poule.determiner_classement(
+                tirages,
+                COMITE
+            )
 
 # --------------------------------------------------
 # TESTS DE L'ABANDON D'UN JOUEUR
@@ -875,6 +952,103 @@ class TestTableauFinal(unittest.TestCase):
         self.tableau.generer(self.classements, 8)
 
         self.assertIsNone(self.tableau.recuperer_vainqueur())
+
+    def test_article_7_tableau_16_places(self):
+        classements = {}
+
+        for numero in range(8):
+            classements[f"Poule {numero + 1}"] = [
+                f"Premier {numero + 1}",
+                f"Deuxieme {numero + 1}"
+            ]
+
+        tableau = TableauFinal("Jeunes")
+        tableau.generer(classements, 16)
+
+        positions = tableau.positions
+        milieu = len(positions) // 2
+
+        for classement in classements.values():
+            premier = classement[0]
+            deuxieme = classement[1]
+
+            position_premier = positions.index(premier)
+            position_deuxieme = positions.index(deuxieme)
+
+            # Les premiers occupent les emplacements de têtes de série.
+            self.assertEqual(position_premier % 2, 0)
+
+            # Les deux joueurs d'une même poule sont dans des moitiés opposées.
+            self.assertNotEqual(
+                position_premier < milieu,
+                position_deuxieme < milieu
+            )
+
+    def test_article_7_tableau_32_places(self):
+        classements = {}
+
+        for numero in range(16):
+            classements[f"Poule {numero + 1}"] = [
+                f"Premier {numero + 1}",
+                f"Deuxieme {numero + 1}"
+            ]
+
+        tableau = TableauFinal("Confirmés")
+        tableau.generer(classements, 32)
+
+        positions = tableau.positions
+        milieu = len(positions) // 2
+
+        for classement in classements.values():
+            premier = classement[0]
+            deuxieme = classement[1]
+
+            position_premier = positions.index(premier)
+            position_deuxieme = positions.index(deuxieme)
+
+            self.assertEqual(position_premier % 2, 0)
+
+            self.assertNotEqual(
+                position_premier < milieu,
+                position_deuxieme < milieu
+            )
+
+    def test_article_7_pour_toutes_les_categories(self):
+        categories = [
+            "Jeunes",
+            "Débutants",
+            "Intermédiaires",
+            "Confirmés"
+        ]
+
+        for categorie in categories:
+            classements = {
+                "Poule 1": ["Alice", "Awa"],
+                "Poule 2": ["Marie", "Sarah"],
+                "Poule 3": ["Julie", "Emma"],
+                "Poule 4": ["Ines", "Mariam"]
+            }
+
+            tableau = TableauFinal(categorie)
+            tableau.generer(classements, 8)
+
+            positions = tableau.positions
+            milieu = len(positions) // 2
+
+            for classement in classements.values():
+                premier = classement[0]
+                deuxieme = classement[1]
+
+                position_premier = positions.index(premier)
+                position_deuxieme = positions.index(deuxieme)
+
+                self.assertEqual(position_premier % 2, 0)
+
+                self.assertNotEqual(
+                    position_premier < milieu,
+                    position_deuxieme < milieu
+                )
+
 
 
 

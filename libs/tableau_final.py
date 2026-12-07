@@ -117,47 +117,67 @@ class TableauFinal:
         # Création des places vides du tableau.
         self.__positions = [None] * taille_tableau
 
-        # Séparation du tableau en deux moitiés.
         milieu = taille_tableau // 2
 
-        moitie_1 = list(range(0, milieu))
-        moitie_2 = list(range(milieu, taille_tableau))
+        # Les places paires sont réservées aux têtes de série.
+        # Chaque tête de série aura ainsi un emplacement distinct
+        # dans le premier tour.
+        tete_serie_moitie_1 = list(range(0, milieu, 2))
+        tete_serie_moitie_2 = list(range(milieu, taille_tableau, 2))
 
-        random.shuffle(moitie_1)
-        random.shuffle(moitie_2)
+        # Les places impaires sont réservées aux deuxièmes de poule.
+        places_restantes_moitie_1 = list(range(1, milieu, 2))
+        places_restantes_moitie_2 = list(range(milieu + 1, taille_tableau, 2))
 
-        # Répartition équilibrée des premiers de poule.
+        # Mélange des emplacements pour le tirage au sort.
+        random.shuffle(tete_serie_moitie_1)
+        random.shuffle(tete_serie_moitie_2)
+        random.shuffle(places_restantes_moitie_1)
+        random.shuffle(places_restantes_moitie_2)
+
+        # Mélange des poules pour répartir les premiers.
         premiers = list(joueurs_par_poule.items())
         random.shuffle(premiers)
 
+        # Répartition équilibrée des premiers entre les deux moitiés.
         nombre_dans_moitie_1 = (nombre_poules + 1) // 2
 
         premieres_moitie_1 = premiers[:nombre_dans_moitie_1]
         premieres_moitie_2 = premiers[nombre_dans_moitie_1:]
 
-        # Placement des premiers de poule.
+        # Placement des premiers de poule dans les places de têtes de série.
         for nom_poule, joueurs in premieres_moitie_1:
-            position = moitie_1.pop()
-            self.__positions[position] = joueurs["premier"]
+            if not tete_serie_moitie_1:
+                raise ValueError("Il n'y a plus de place pour une tête de série.")
 
+            position = tete_serie_moitie_1.pop()
+            self.__positions[position] = joueurs["premier"]
             joueurs["moitie_premier"] = 1
 
         for nom_poule, joueurs in premieres_moitie_2:
-            position = moitie_2.pop()
-            self.__positions[position] = joueurs["premier"]
+            if not tete_serie_moitie_2:
+                raise ValueError("Il n'y a plus de place pour une tête de série.")
 
+            position = tete_serie_moitie_2.pop()
+            self.__positions[position] = joueurs["premier"]
             joueurs["moitie_premier"] = 2
 
-        # Placement aléatoire des deuxièmes dans la moitié opposée.
+        # Tirage au sort des deuxièmes dans la moitié opposée.
         for nom_poule, joueurs in joueurs_par_poule.items():
 
             if joueurs["moitie_premier"] == 1:
-                position = moitie_2.pop()
+                places_disponibles = places_restantes_moitie_2
             else:
-                position = moitie_1.pop()
+                places_disponibles = places_restantes_moitie_1
 
+            if not places_disponibles:
+                raise ValueError(
+                    "Il n'y a plus de place pour un deuxième de poule "
+                    "dans la moitié opposée."
+                )
+
+            position = places_disponibles.pop()
             self.__positions[position] = joueurs["deuxieme"]
-
         # Création du premier tour.
         premier_tour = []
 

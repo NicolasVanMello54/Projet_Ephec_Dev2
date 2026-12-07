@@ -4,6 +4,7 @@ import random
 from libs.poule import Poule
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
 from libs.tableau_final import TableauFinal
+import unicodedata
 
 
 class Tournoi:
@@ -11,9 +12,9 @@ class Tournoi:
 
     CATEGORIES = {
         "jeunes": "Jeunes",
-        "débutants": "Débutants",
-        "intermédiaires": "Intermédiaires",
-        "confirmés": "Confirmés"
+        "debutants": "Débutants",
+        "intermediaires": "Intermédiaires",
+        "confirmes": "Confirmés"
     }
 
     def __init__(self, utilisateur=None):
@@ -46,15 +47,24 @@ class Tournoi:
 
     @staticmethod
     def _normaliser_tableau(tableau):
-        """Normalise le nom d'une catégorie."""
+        """Normalise le nom d'une catégorie sans tenir compte des accents."""
+
         if tableau is None:
             return ""
 
-        return str(tableau).strip().lower()
+        texte = str(tableau).strip().lower()
+        texte = unicodedata.normalize("NFD", texte)
+
+        return "".join(
+            caractere
+            for caractere in texte
+            if unicodedata.category(caractere) != "Mn"
+        )
 
     @classmethod
     def _nom_categorie(cls, tableau):
         """Retourne le nom officiel d'une catégorie."""
+
         categorie_normalisee = cls._normaliser_tableau(tableau)
 
         return cls.CATEGORIES.get(
@@ -281,8 +291,11 @@ class Tournoi:
     # CLASSEMENT COMPLET
     # ---------------------------------------------------------
 
-    def determiner_classement_complet(self):
+    def determiner_classement_complet(self, tirages_manuels_par_poule=None):
         """Calcule le classement de toutes les poules."""
+
+        if tirages_manuels_par_poule is None:
+            tirages_manuels_par_poule = {}
 
         if not self.poules:
             return "Aucune poule générée."
@@ -294,26 +307,34 @@ class Tournoi:
             nom_categorie = self._nom_categorie(categorie)
 
             resultat_total += (
-                "\n========== "
-                + nom_categorie.upper()
-                + " ==========\n"
+                    "\n========== "
+                    + nom_categorie.upper()
+                    + " ==========\n"
             )
 
             for poule in poules:
 
                 resultat_total += "\n" + poule.nom + " :\n"
 
+                tirages = tirages_manuels_par_poule.get(
+                    poule.nom, {}
+                )
+
                 try:
-                    classement = poule.determiner_classement()
+                    classement = poule.determiner_classement(
+                        tirages,
+                        self.__utilisateur
+                    )
 
                 except ValueError as erreur:
+                    if tirages:
+                        raise
+
                     resultat_total += str(erreur) + "\n"
                     continue
 
                 if not classement:
-                    resultat_total += (
-                        "Aucun joueur dans cette poule.\n"
-                    )
+                    resultat_total += "Aucun joueur dans cette poule.\n"
                     continue
 
                 position = 1
@@ -326,17 +347,17 @@ class Tournoi:
 
                     if len(groupe) > 1:
                         resultat_total += (
-                            str(position)
-                            + "e ex aequo : "
-                            + noms
-                            + "\n"
+                                str(position)
+                                + "e ex aequo : "
+                                + noms
+                                + "\n"
                         )
                     else:
                         resultat_total += (
-                            str(position)
-                            + "e : "
-                            + noms
-                            + "\n"
+                                str(position)
+                                + "e : "
+                                + noms
+                                + "\n"
                         )
 
                     position += len(groupe)
