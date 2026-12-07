@@ -30,6 +30,7 @@ class InterfaceTournoi(ctk.CTk):
         """Supprime tous les widgets affichés avant de changer d'écran."""
         for widget in self.winfo_children():
             widget.destroy()
+        self.menu_popup = None
 
     # --- Écran de connexion ---
 
@@ -132,6 +133,9 @@ class InterfaceTournoi(ctk.CTk):
 
         if not est_orga:
             ctk.CTkLabel(barre_2, text="(Réservé à l'organisateur)", text_color="gray").pack(side="left", padx=5)
+        if est_orga:
+            ctk.CTkLabel(onglet_2, text="Clic droit sur un joueur pour le déplacer vers une autre poule.",
+                         text_color="gray70").pack(anchor="w", padx=20)
 
         """Zone des poules avec barre de défilement verticale"""
         
@@ -247,6 +251,10 @@ class InterfaceTournoi(ctk.CTk):
 
     def dessiner_poules(self):
         """Affiche chaque poule comme une carte, avec un bloc par joueur."""
+        
+        self.fermer_menu()
+        # On garde la position de la barre de défilement (sinon on remonte en haut après chaque déplacement)
+        position = self._canvas_poules().yview()[0]
         # On garde la position de la barre de défilement pendant qu'on redessine
         position = self._canvas_poules().yview()[0]
 
@@ -258,7 +266,8 @@ class InterfaceTournoi(ctk.CTk):
             ctk.CTkLabel(self.zone_poules, text="Aucune poule pour l'instant.",
                          text_color="gray60").grid(row=0, column=0, padx=10, pady=20)
             return
-
+        est_orga = self.utilisateur.est_organisateur()
+        
         for poule in self.tournoi.poules:
             cadre = ctk.CTkFrame(self.zone_poules, corner_radius=10, border_width=2,
                                  fg_color=self.COULEUR_CARTE, border_color=self.COULEUR_CARTE)
@@ -270,20 +279,122 @@ class InterfaceTournoi(ctk.CTk):
             ).pack(pady=(10, 6), padx=10)
 
             for joueur in poule.joueurs:
-                ctk.CTkLabel(
+                bloc = ctk.CTkLabel(
                     cadre,
                     text=joueur.nom_complet + "\n" + str(joueur.club) + " - " + str(joueur.classement),
                     corner_radius=6, fg_color=self.COULEUR_JOUEUR,
                     padx=8, pady=6, justify="left", anchor="w", wraplength=190
-                ).pack(pady=3, padx=8, fill="x")
+                )
+                bloc.pack(pady=3, padx=8, fill="x")
+
+                if est_orga:
+                    bloc.bind("<Button-3>", lambda e, j=joueur: self.menu_deplacer(e, j))
+                    bloc.bind("<Button-2>", lambda e, j=joueur: self.menu_deplacer(e, j))  # clic droit sur macOS
 
             ctk.CTkFrame(cadre, height=6, fg_color="transparent").pack()  # marge du bas
 
         self.nb_colonnes = self._calculer_colonnes()
         self._placer_cartes()
+        
+        # On remet la barre de défilement où elle était, une fois l'affichage recalculé
+        self.after_idle(lambda: self._canvas_poules().yview_moveto(position))
 
         # On remet la barre de défilement où elle était, une fois l'affichage recalculé
         self.after_idle(lambda: self._canvas_poules().yview_moveto(position))
+        
+        # --- Déplacement manuel d'un joueur (clic droit) ---
+
+    COULEUR_SURVOL = "#1f6aa5"
+
+    def _canvas_poules(self):
+        """Canvas interne du CTkScrollableFrame : c'est lui qui défile."""
+        return self.zone_poules._parent_canvas
+
+    def _placer_sur_fenetre(self, widget, x_root, y_root, decalage_x=0, decalage_y=0):
+        """
+        Place un widget customtkinter dans la fenêtre, à la position de la souris.
+        place() de customtkinter multiplie x et y par le zoom de Windows (125 %, 150 %...),
+        donc on divise d'abord par ce zoom pour tomber pile sous la souris.
+        """
+        zoom = widget._get_widget_scaling()
+        x = (x_root - self.winfo_rootx() + decalage_x) / zoom
+        y = (y_root - self.winfo_rooty() + decalage_y) / zoom
+        widget.place(x=x, y=y)
+        widget.lift()
+
+    def menu_deplacer(self, event, joueur):
+        """Clic droit sur un joueur : petit menu "Déplacer vers..." avec une ligne par poule."""
+        self.fermer_menu()
+        source = self.tournoi.recup_poule_du_joueur(joueur)
+
+        menu = ctk.CTkFrame(self, border_width=1, border_color="gray40", corner_radius=8)
+        ctk.CTkLabel(menu, text="Déplacer " + joueur.nom_complet + " vers :",
+                     text_color="gray70").pack(anchor="w", padx=12, pady=(8, 4))
+
+        # Avec beaucoup de poules, la liste a sa propre barre de défilement
+        autres = [poule for poule in self.tournoi.poules if poule is not source]
+        if len(autres) > 8:
+            liste = ctk.CTkScrollableFrame(menu, width=200, height=260, fg_color="transparent")
+        else:
+            liste = ctk.CTkFrame(menu, fg_color="transparent")
+        liste.pack(fill="both", padx=6)
+
+        for poule in autres:
+            ctk.CTkButton(
+                liste, text=poule.nom + " (" + str(len(poule.joueurs)) + " joueurs)", anchor="w",
+                fg_color="transparent", hover_color=self.COULEUR_SURVOL, height=32,
+                command=lambda nom=poule.nom: self._choisir_dans_menu(joueur, nom)
+            ).pack(fill="x", pady=1)
+
+        ctk.CTkButton(menu, text="Annuler", fg_color="gray30", hover_color="gray25",
+                      height=30, command=self.fermer_menu).pack(fill="x", padx=12, pady=(4, 10))
+
+        self.menu_popup = menu
+        self._placer_sur_fenetre(menu, event.x_root, event.y_root, 4, 4)
+
+        # Si le menu dépasse de la fenêtre, on le remonte / décale vers la gauche
+        menu.update_idletasks()
+        zoom = menu._get_widget_scaling()
+        x = event.x_root - self.winfo_rootx() + 4
+        y = event.y_root - self.winfo_rooty() + 4
+        x = max(0, min(x, self.winfo_width() - menu.winfo_reqwidth()))
+        y = max(0, min(y, self.winfo_height() - menu.winfo_reqheight()))
+        menu.place(x=x / zoom, y=y / zoom)
+
+    def _choisir_dans_menu(self, joueur, nom_poule):
+        self.fermer_menu()
+        self.deplacer_joueur(joueur, nom_poule)
+
+    def fermer_menu(self, event=None):
+        if self.menu_popup is not None:
+            self.menu_popup.destroy()
+            self.menu_popup = None
+
+    def _clic_hors_menu(self, event):
+        """Un clic gauche en dehors du menu le ferme."""
+        if self.menu_popup is None:
+            return
+        widget = event.widget
+        if isinstance(widget, str):
+            try:
+                widget = self.nametowidget(widget)
+            except Exception:
+                widget = None
+        while widget is not None:
+            if widget is self.menu_popup:
+                return
+            widget = getattr(widget, "master", None)
+        self.fermer_menu()
+
+    def deplacer_joueur(self, joueur, nom_poule_cible):
+        """Déplace le joueur dans le tournoi puis réaffiche les poules, les matchs et le classement."""
+        try:
+            self.tournoi.deplacer_joueur(joueur, nom_poule_cible)
+            self.rafraichir_vues()
+        except PermissionRefuseeError as erreur:
+            messagebox.showerror("Accès refusé", str(erreur))
+        except Exception as erreur:
+            messagebox.showerror("Erreur", str(erreur))
             
             
     def afficher_matchs(self):
