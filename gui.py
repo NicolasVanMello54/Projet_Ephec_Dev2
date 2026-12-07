@@ -106,6 +106,7 @@ class InterfaceTournoi(ctk.CTk):
         onglet_2 = onglets.add("2. Poules")
         onglet_3 = onglets.add("3. Matchs & Scores")
         onglet_4 = onglets.add("4. Classement")
+        onglet_5 = onglets.add("5. Phase Finale")
 
         # Onglet 1 : Joueurs
         barre_1 = ctk.CTkFrame(onglet_1)
@@ -169,6 +170,33 @@ class InterfaceTournoi(ctk.CTk):
         self.zone_classement = ctk.CTkTextbox(onglet_4, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_classement.pack(fill="both", expand=True, padx=10, pady=10)
 
+        # Onglet 5 : Phase Finale
+        barre_5 = ctk.CTkFrame(onglet_5)
+        barre_5.pack(fill="x", padx=10, pady=10)
+
+        btn_phase_finale = ctk.CTkButton(
+            barre_5,
+            text="Générer la phase finale",
+            command=self.generer_phase_finale
+        )
+        if not est_orga:
+            btn_phase_finale.configure(state="disabled")
+        btn_phase_finale.pack(side="left", padx=10, pady=10)
+
+        if not est_orga:
+            ctk.CTkLabel(barre_5, text="(Réservé à l'organisateur)", text_color="gray").pack(side="left", padx=5)
+
+        self.label_champion = ctk.CTkLabel(
+            onglet_5,
+            text="",
+            font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="#2ecc71"
+        )
+        self.label_champion.pack(pady=(5, 0))
+
+        self.zone_phase_finale = ctk.CTkScrollableFrame(onglet_5)
+        self.zone_phase_finale.pack(fill="both", expand=True, padx=10, pady=10)
+
         # Réaffiche les données si un autre profil avait déjà chargé le tournoi
         self.rafraichir_vues()
 
@@ -186,6 +214,7 @@ class InterfaceTournoi(ctk.CTk):
         if len(self.tournoi.poules) > 0:
             self.afficher_matchs()
             self.afficher_classement()
+        self.afficher_phase_finale()
 
     # --- Fonctions des boutons ---
 
@@ -594,7 +623,7 @@ class InterfaceTournoi(ctk.CTk):
         self.zone_classement.insert("end", resultat)
 
     def exporter_excel(self):
-        matchs = self.tournoi.recup_tous_les_matchs()
+        matchs = self.tournoi.recup_tous_les_matchs(inclure_phase_finale=True)
         if len(matchs) == 0:
             messagebox.showerror("Erreur", "Générez les poules et enregistrez d'abord les scores.")
             return
@@ -607,6 +636,139 @@ class InterfaceTournoi(ctk.CTk):
         if destination != "":
             GestionExcel.enregistrer_excel(matchs, destination)
             messagebox.showinfo("Export réussi", "Fichier sauvegardé sous :\n" + destination)
+
+    # Phase Finale 
+
+    def generer_phase_finale(self):
+        try:
+            self.tournoi.generer_phase_finale()
+            self.afficher_phase_finale()
+            messagebox.showinfo("Succès", "La phase finale a été générée !")
+        except PermissionRefuseeError as erreur:
+            messagebox.showerror("Accès refusé", str(erreur))
+        except Exception as erreur:
+            messagebox.showerror("Erreur", str(erreur))
+
+    def afficher_phase_finale(self):
+        # On vide d'abord l'affichage precedent
+        for widget in self.zone_phase_finale.winfo_children():
+            widget.destroy()
+
+        phase = self.tournoi.phase_finale
+        if phase is None:
+            self.label_champion.configure(text="")
+            ctk.CTkLabel(
+                self.zone_phase_finale,
+                text="Terminez tous les matchs de poule puis générez la phase finale.",
+                text_color="gray60"
+            ).pack(pady=20)
+            return
+
+        # Affiche le vainqueur en haut si la finale est terminee
+        champion = phase.get_vainqueur_tournoi()
+        if champion is not None:
+            self.label_champion.configure(text=f"Vainqueur du tournoi : {champion.nom_complet}")
+        else:
+            self.label_champion.configure(text="")
+
+        est_orga = self.utilisateur.est_organisateur()
+
+        # On affiche chaque tour l'un en dessous de l'autre (1/8, 1/4, Demi, Finale)
+        for index_tour, tour in enumerate(phase.tours):
+            ctk.CTkLabel(
+                self.zone_phase_finale,
+                text=phase.noms_tours[index_tour],
+                font=ctk.CTkFont(size=16, weight="bold")
+            ).pack(anchor="w", padx=10, pady=(15, 5))
+
+            for index_match, case_match in enumerate(tour):
+                carte = ctk.CTkFrame(self.zone_phase_finale)
+                carte.pack(fill="x", pady=5, padx=10)
+
+                # cas: joueur exempte (BYE)
+                if case_match.est_bye:
+                    ctk.CTkLabel(
+                        carte,
+                        text=f"{case_match.joueur1.nom_complet}   —   BYE (Qualifié d'office)",
+                        text_color="#4ea8de",
+                        font=ctk.CTkFont(weight="bold")
+                    ).pack(anchor="w", padx=12, pady=10)
+                    continue
+
+                # cas: un ou les deux joueurs viennent d'un match pas encore fini
+                if case_match.match is None:
+                    ctk.CTkLabel(
+                        carte,
+                        text=str(case_match),
+                        text_color="gray60"
+                    ).pack(anchor="w", padx=12, pady=10)
+                    continue
+
+                # cas: vrai match jouable (meme principe que l'onglet 3)
+                match = case_match.match
+                verrouille = match.est_termine and not est_orga
+
+                ligne_haut = ctk.CTkFrame(carte, fg_color="transparent")
+                ligne_haut.pack(fill="x", padx=8, pady=(6, 2))
+
+                score_global = f"{match.score1} - {match.score2}" if match.est_termine else "vs"
+                ctk.CTkLabel(
+                    ligne_haut,
+                    text=f"{match.joueur1.nom_complet}   {score_global}   {match.joueur2.nom_complet}",
+                    font=ctk.CTkFont(weight="bold")
+                ).pack(side="left", padx=6)
+
+                if verrouille:
+                    ctk.CTkLabel(ligne_haut, text="Validé", text_color="gray").pack(side="right", padx=8)
+
+                ligne_sets = ctk.CTkFrame(carte, fg_color="transparent")
+                ligne_sets.pack(fill="x", padx=8, pady=(2, 8))
+
+                champs_sets = []
+                for i in range(5):
+                    ctk.CTkLabel(ligne_sets, text=f"S{i + 1}:").pack(side="left", padx=(8, 2))
+                    case_1 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
+                    case_2 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
+
+                    if i < len(match.sets):
+                        case_1.insert(0, str(match.sets[i].point1))
+                        case_2.insert(0, str(match.sets[i].point2))
+
+                    if verrouille:
+                        case_1.configure(state="disabled")
+                        case_2.configure(state="disabled")
+
+                    case_1.pack(side="left", padx=2)
+                    ctk.CTkLabel(ligne_sets, text="-").pack(side="left")
+                    case_2.pack(side="left", padx=2)
+                    champs_sets.append((case_1, case_2))
+
+                btn_valider = ctk.CTkButton(
+                    ligne_sets,
+                    text="Valider",
+                    width=70,
+                    command=lambda it=index_tour, im=index_match, c=champs_sets:
+                        self.sauvegarder_match_phase_finale(it, im, c)
+                )
+                if verrouille:
+                    btn_valider.configure(state="disabled")
+                btn_valider.pack(side="right", padx=8)
+
+    def sauvegarder_match_phase_finale(self, index_tour, index_match, champs_sets):
+        try:
+            sets_saisis = self._lire_sets(champs_sets)
+            if len(sets_saisis) == 0:
+                messagebox.showwarning("Attention", "Entrez au moins 3 sets pour ce match.")
+                return
+
+            self.tournoi.phase_finale.enregistrer_score(
+                index_tour, index_match, sets_saisis, self.utilisateur
+            )
+            # On redessine tout l'arbre pour voir le gagnant apparaitre au tour suivant
+            self.afficher_phase_finale()
+
+        except (PermissionRefuseeError, ValueError) as erreur:
+            messagebox.showerror("Erreur", str(erreur))
 
 if __name__ == "__main__":
     app = InterfaceTournoi()
