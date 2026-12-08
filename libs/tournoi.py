@@ -5,9 +5,7 @@ Reprise de :
 Centralise les joueurs, les poules et le classement global sans passer par des fichiers Excel intermédiaires.
 """
 
-
-
-
+import unicodedata
 import random
 from libs.poule import Poule
 from libs.exceptions import JoueurIntrouvable
@@ -161,13 +159,56 @@ class Tournoi:
         if len(players) == 0:
             raise ValueError("Aucun joueur chargé pour créer les poules.")
 
-        if len(players) in (1, 2, 5):
-            raise ValueError("Impossible de faire des poules de 3 ou 4 joueurs avec "
-                             + str(len(players)) + " joueur(s).")
+        # Regroupement des joueurs par tableau
+        joueurs_par_tableau = self.regrouper_par_tableau(players)
+
+        # Chaque tableau doit pouvoir être réparti en poules de 3 ou 4 joueurs
+        for tableau, joueurs_du_tableau in joueurs_par_tableau.items():
+            if len(joueurs_du_tableau) in (1, 2, 5):
+                raise ValueError("Tableau " + tableau + " : impossible de faire des poules de 3 ou 4 joueurs avec "
+                                 + str(len(joueurs_du_tableau)) + " joueur(s).")
 
         self._verifier_organisateur()
 
+        # Les noms restent uniques dans tout le tournoi (Poule 1, Poule 2...), tableau après tableau
+        self.poules = []
+        self.phase_finale = None
+        numero_poule = 1
+        for tableau, joueurs_du_tableau in joueurs_par_tableau.items():
+            for groupe in self._repartir_serpentin(joueurs_du_tableau, taille_poule):
+                self.poules.append(Poule("Poule " + str(numero_poule), groupe, tableau))
+                numero_poule += 1
+
+        return self.poules
+
+    # Ordre d'affichage des tableaux: un tableau inconnu vient après, par ordre alphabétique
+    ORDRE_TABLEAUX = ["jeunes", "debutants", "intermediaires", "confirmes"]
+
+    @staticmethod
+    def _normaliser(texte):
+        """Minuscules et sans accents : « Débutants » et « Debutants » désignent le même tableau."""
+        texte = unicodedata.normalize("NFD", str(texte).strip().lower())
+        return "".join(c for c in texte if unicodedata.category(c) != "Mn")
+
+    def regrouper_par_tableau(self, joueurs):
+        """Retourne {tableau: [joueurs]} dans l'ordre Jeunes, Débutants, Intermédiaires, Confirmés."""
+        groupes = {}
+        for joueur in joueurs:
+            groupes.setdefault(str(joueur.tableau_demande), []).append(joueur)
+
+        def ordre(tableau):
+            nom = self._normaliser(tableau)
+            if nom in self.ORDRE_TABLEAUX:
+                return (self.ORDRE_TABLEAUX.index(nom), nom)
+            return (len(self.ORDRE_TABLEAUX), nom)
+
+        return {tableau: groupes[tableau] for tableau in sorted(groupes, key=ordre)}
+
+    def _repartir_serpentin(self, players, taille_poule):
+        """Trie les joueurs d'UN tableau par classement puis les répartit en serpentin (EF-05.3)."""
         random.shuffle(players)
+
+        self._verifier_organisateur()
         
         """
             # Tri du plus fort au plus faible selon le classement fédéral (EF-05.3).
@@ -210,16 +251,7 @@ class Tournoi:
                 sens = 1
 
         # On transforme chaque groupe de joueurs en objet Poule
-        self.poules = []
-        self.phase_finale = None
-        numero_poule = 1
-        for groupe in groups:
-            nom_poule = "Poule " + str(numero_poule)
-            poule = Poule(nom_poule, groupe)
-            self.poules.append(poule)
-            numero_poule += 1
-
-        return self.poules
+        return groups
 
 
     def generer_phase_finale(self):
