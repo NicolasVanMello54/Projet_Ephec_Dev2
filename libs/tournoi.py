@@ -13,6 +13,7 @@ from libs.poule import Poule
 from libs.exceptions import JoueurIntrouvable
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
 from libs.security import utilisateur
+from libs.phase_finale import PhaseFinale
 
 
 class Tournoi:
@@ -23,6 +24,7 @@ class Tournoi:
         self.joueurs = {}
         self.poules = []
         self.__utilisateur = utilisateur
+        self.phase_finale = None
 
     @property
     def utilisateur(self):
@@ -44,6 +46,7 @@ class Tournoi:
         """Charge un dictionnaire de joueurs dans le tournoi"""
         self.joueurs = dico_joueurs
         self.poules = []
+        self.phase_finale = None
 
     # Méthodes de recherche (reprises de TableauJoueurs) 
 
@@ -208,6 +211,7 @@ class Tournoi:
 
         # On transforme chaque groupe de joueurs en objet Poule
         self.poules = []
+        self.phase_finale = None
         numero_poule = 1
         for groupe in groups:
             nom_poule = "Poule " + str(numero_poule)
@@ -218,17 +222,23 @@ class Tournoi:
         return self.poules
 
 
+    def generer_phase_finale(self):
+        """Génère le tableau final à partir des poules terminées (réservé à l'organisateur)."""
+        self._verifier_organisateur()
+        self.phase_finale = PhaseFinale(self.poules)
+        return self.phase_finale
 
-        
-        
-
-
-    def recup_tous_les_matchs(self):
-        """Retourne une seule liste avec tous les matchs de toutes les poules"""
+    def recup_tous_les_matchs(self, inclure_phase_finale=False):
+        """Retourne les matchs des poules (et ceux de la phase finale si demandé)."""
         tous_les_matchs = []
         for poule in self.poules:
             for match in poule.matchs:
                 tous_les_matchs.append(match)
+
+        if inclure_phase_finale and self.phase_finale is not None:
+            for match in self.phase_finale.recup_vrais_matchs():
+                tous_les_matchs.append(match)
+
         return tous_les_matchs
 
     def determiner_classement_complet(self):
@@ -240,3 +250,8 @@ class Tournoi:
         for poule in self.poules:
             resultat_total += poule.determiner_vainqueur()
         return resultat_total
+
+
+
+        
+    

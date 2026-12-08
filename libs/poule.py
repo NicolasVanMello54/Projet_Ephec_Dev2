@@ -106,8 +106,18 @@ class Poule:
 
         return None
 
-    def determiner_vainqueur(self):
-        #On compte les victoires de chaque joueur (avec sa licence comme cle)
+    def est_terminee(self):
+        # Verifie que tous les matchs de la poule sont bien finis
+        if len(self.matchs) == 0:
+            return False
+
+        for match in self.matchs:
+            if not match.est_termine:
+                return False
+        return True
+
+    def recup_classement(self):
+        # On garde exactement le meme calcul qu'avant, mais on renvoie les objets Joueur
         victoires = {}
         for joueur in self.joueurs:
             victoires[joueur.numero_de_licence] = 0
@@ -117,7 +127,6 @@ class Poule:
             if gagnant is not None:
                 victoires[gagnant.numero_de_licence] += 1
 
-        #On recupere les differents nombres de victoires du plus grand au plus petit
         niveaux_victoires = []
         for nb in victoires.values():
             if nb not in niveaux_victoires:
@@ -127,18 +136,15 @@ class Poule:
         classement = []
         notes_egalite = []
 
-        #Pour chaque niveau de victoires, on regroupe les joueurs concernes
         for nb_v in niveaux_victoires:
             groupe = []
             for joueur in self.joueurs:
                 if victoires[joueur.numero_de_licence] == nb_v:
                     groupe.append(joueur)
 
-            #le joueur est seul avec ce nombre de victoires
             if len(groupe) == 1:
                 classement.append(groupe[0])
 
-            #egalite entre 2 joueurs -> on regarde leur match direct
             elif len(groupe) == 2:
                 j1 = groupe[0]
                 j2 = groupe[1]
@@ -159,13 +165,11 @@ class Poule:
                             f"Match pas encore joué entre {j1.nom_complet} et {j2.nom_complet}."
                         )
 
-            #egalite entre 3 joueurs ou plus -> rapports de sets puis de points
             else:
                 stats = self.calculer_statistiques(groupe)
                 rap_sets = self.calculer_rapport_sets(stats)
                 rap_pts = self.calculer_rapport_points(stats)
 
-                # petite fonction pour dire a sort() sur quoi trier chaque joueur
                 def cle_tri(joueur):
                     licence = joueur.numero_de_licence
                     return (rap_sets[licence], rap_pts[licence])
@@ -175,7 +179,6 @@ class Poule:
                 for joueur in groupe:
                     classement.append(joueur)
 
-                # on verifie que tous les matchs entre eux sont bien termines
                 matchs_finis = True
                 for i in range(len(groupe)):
                     for j in range(i + 1, len(groupe)):
@@ -183,7 +186,6 @@ class Poule:
                         if match is None or not match.est_termine:
                             matchs_finis = False
 
-                # si tous les matchs sont finis et que deux joueurs ont exactement les memes ratios
                 if matchs_finis:
                     for i in range(len(groupe) - 1):
                         j_a = groupe[i]
@@ -196,7 +198,22 @@ class Poule:
                                 f"Égalité parfaite entre {j_a.nom_complet} et {j_b.nom_complet} -> tirage au sort."
                             )
 
-        #On construit le texte final a afficher
+        return classement, victoires, notes_egalite
+
+    def recup_qualifies(self):
+        # RM-07 : on renvoie le 1er et le 2e de la poule
+        if not self.est_terminee():
+            raise ValueError(f"La poule '{self.nom}' n'est pas encore terminée.")
+
+        classement, _, _ = self.recup_classement()
+        if len(classement) < 2:
+            raise ValueError(f"Pas assez de joueurs dans la poule '{self.nom}'.")
+
+        return classement[0], classement[1]
+
+    def determiner_vainqueur(self):
+        classement, victoires, notes_egalite = self.recup_classement()
+
         resultat = f"\n=== {self.nom} ===\n"
         position = 1
 
