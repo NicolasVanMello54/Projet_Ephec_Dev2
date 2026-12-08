@@ -122,12 +122,17 @@ class InterfaceTournoi(ctk.CTk):
         # Onglet 2 : Poules (génération réservée à l'organisateur - EF-01.2)
         barre_2 = ctk.CTkFrame(onglet_2)
         barre_2.pack(fill="x", padx=10, pady=10)
-        ctk.CTkLabel(barre_2, text="Joueurs par poule :").pack(side="left", padx=10, pady=10)
+        ctk.CTkLabel(barre_2, text="Joueurs par poule (3 ou 4) :").pack(side="left", padx=10, pady=10)
         self.champ_taille = ctk.CTkEntry(barre_2, width=50)
         self.champ_taille.insert(0, "3")
         self.champ_taille.pack(side="left", padx=5, pady=10)
 
         btn_poules = ctk.CTkButton(barre_2, text="Générer les poules", command=self.generer_poules)
+                # Choix du tableau à afficher (les poules sont faites tableau par tableau)
+        ctk.CTkLabel(barre_2, text="Tableau :").pack(side="left", padx=(15, 5), pady=10)
+        self.choix_tableau = ctk.CTkOptionMenu(barre_2, values=[self.TOUS_LES_TABLEAUX], width=150,
+                                               command=lambda choix: self.dessiner_poules())
+        self.choix_tableau.pack(side="left", padx=5, pady=10)
         if not est_orga:
             btn_poules.configure(state="disabled")
         btn_poules.pack(side="left", padx=15, pady=10)
@@ -277,9 +282,30 @@ class InterfaceTournoi(ctk.CTk):
 
     COULEUR_CARTE = ("gray85", "gray20")
     COULEUR_JOUEUR = ("gray75", "gray28")
+    
+    TOUS_LES_TABLEAUX = "Tous les tableaux"
+
+    def mettre_a_jour_choix_tableau(self):
+        """Remplit la liste déroulante avec les tableaux qui ont des poules."""
+        tableaux = []
+        for poule in self.tournoi.poules:
+            if poule.tableau is not None and poule.tableau not in tableaux:
+                tableaux.append(poule.tableau)
+        valeurs = [self.TOUS_LES_TABLEAUX] + tableaux
+        self.choix_tableau.configure(values=valeurs)
+        if self.choix_tableau.get() not in valeurs:
+            self.choix_tableau.set(self.TOUS_LES_TABLEAUX)
+
+    def poules_affichees(self):
+        """Les poules du tableau choisi (ou toutes)."""
+        choix = self.choix_tableau.get()
+        if choix == self.TOUS_LES_TABLEAUX:
+            return list(self.tournoi.poules)
+        return [poule for poule in self.tournoi.poules if poule.tableau == choix]
 
     def dessiner_poules(self):
         """Affiche chaque poule comme une carte, avec un bloc par joueur."""
+        self.mettre_a_jour_choix_tableau()
         
         self.fermer_menu()
         # On garde la position de la barre de défilement (sinon on remonte en haut après chaque déplacement)
@@ -297,14 +323,16 @@ class InterfaceTournoi(ctk.CTk):
             return
         est_orga = self.utilisateur.est_organisateur()
         
-        for poule in self.tournoi.poules:
+        for poule in self.poules_affichees():
             cadre = ctk.CTkFrame(self.zone_poules, corner_radius=10, border_width=2,
                                  fg_color=self.COULEUR_CARTE, border_color=self.COULEUR_CARTE)
             self.cadres_poules[poule.nom] = cadre
 
+            titre = poule.nom + "  (" + str(len(poule.joueurs)) + " joueurs)"
+            if poule.tableau is not None:
+                titre = poule.nom + " · " + str(poule.tableau) + "  (" + str(len(poule.joueurs)) + " joueurs)"
             ctk.CTkLabel(
-                cadre, text=poule.nom + "  (" + str(len(poule.joueurs)) + " joueurs)",
-                font=ctk.CTkFont(size=15, weight="bold")
+                cadre, text=titre, font=ctk.CTkFont(size=15, weight="bold")
             ).pack(pady=(10, 6), padx=10)
 
             for joueur in poule.joueurs:

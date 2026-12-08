@@ -13,9 +13,9 @@ class TestGenererPoules(unittest.TestCase):
         # La génération des poules est réservée à l'organisateur
         self.tournoi = Tournoi(Utilisateur("admin", "organisateur"))
         self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
-        self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Double")
+        self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Simple")
         self.j3 = Joueur("Bernard", "Luc", "345678", "Club A", "D0", "2002-01-10", "Simple")
-        self.j4 = Joueur("Petit", "Emma", "456789", "Club C", "C0", "2001-07-03", "Mixte")
+        self.j4 = Joueur("Petit", "Emma", "456789", "Club C", "C0", "2001-07-03", "Simple")
         self.j5 = Joueur("Durand", "Hugo", "567890", "Club B", "B2", "1999-09-25", "Simple")
         self.j6 = Joueur("Leroy", "Clara", "678901", "Club C", "D2", "2003-03-12", "Simple")
 
