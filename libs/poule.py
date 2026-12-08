@@ -11,10 +11,11 @@ from libs.match import Match
 
 
 class Poule:
-    def __init__(self, nom, joueurs):
+    def __init__(self, nom, joueurs, tableau = None):
         self.nom = nom
         self.joueurs = joueurs
         self.matchs = []
+        self.tableau = tableau # reference pour la categorie de joueur qu'on voudrait mettre [Jeunes, Debutants]
         # Dès qu'on crée une poule, on génère directement ses matchs
         self.creer_matchs()
 
