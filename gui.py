@@ -592,6 +592,7 @@ class InterfaceTournoi(ctk.CTk):
 
             match.definir_score(sets_saisis, self.utilisateur)
 
+
             # on met juste a jour la carte de ce match sans effacer les autres
             label_match.configure(
                 text=f"{match.joueur1.nom_complet}   {match.score1} - {match.score2}   {match.joueur2.nom_complet}"
