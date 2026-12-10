@@ -38,7 +38,13 @@ class GestionExcel:
             if nom is None:
                 continue
 
-            joueur = Joueur(nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande)
+            if len(ligne) > 7 and ligne[7].value is not None:
+                statut_financier = ligne[7].value
+            else:
+                statut_financier = "Non payé"
+                # considéré comme non Payé par sécurité
+
+            joueur = Joueur(nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande, statut_financier=statut_financier)
             joueurs[numero_de_licence] = joueur
 
         wb.close()

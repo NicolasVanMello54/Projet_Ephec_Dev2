@@ -1,3 +1,5 @@
+from libs.exceptions import PaiementRequisError
+
 class GestionTables:
 
     def __init__(self, numeros_tables):
@@ -19,6 +21,12 @@ class GestionTables:
 
         if match.est_termine:
             raise ValueError("Ce match est déjà terminé.")
+
+        listeJoueurs = [match.joueur1, match.joueur2]
+        for joueur in listeJoueurs:
+            if joueur.statut_financier == "Non payé":
+                raise PaiementRequisError("Attribution bloquée : " + str(joueur.nom_complet) + " est 'Non payé' (" + str(joueur.montant_inscription) + " € à régler).")
+        #on parcourt la liste des joueurs et on regarde si c'est pas payé, si c'est le cas, lever une erreur
 
         self.__tables[numero] = match
     def liberer_table(self, numero):

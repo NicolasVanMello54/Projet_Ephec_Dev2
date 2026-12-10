@@ -4,7 +4,8 @@ import customtkinter as ctk
 from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
-from libs.exceptions import AuthentificationError, PermissionRefuseeError
+from libs.exceptions import AuthentificationError, PermissionRefuseeError, PaiementRequisError
+from libs.gestion_tables import GestionTables
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -25,6 +26,8 @@ class InterfaceTournoi(ctk.CTk):
 
         # On commence toujours par l'écran de connexion (EF-01.1)
         self.creer_ecran_connexion()
+
+        self.gestion_tables = GestionTables(range(1, 9))
 
     def _vider_fenetre(self):
         """Supprime tous les widgets affichés avant de changer d'écran."""
@@ -115,6 +118,18 @@ class InterfaceTournoi(ctk.CTk):
         ctk.CTkButton(barre_1, text="Changer de fichier", fg_color="gray", command=self.choisir_fichier).pack(side="left", padx=5, pady=10)
         self.label_fichier = ctk.CTkLabel(barre_1, text="Fichier : " + self.fichier_joueurs)
         self.label_fichier.pack(side="right", padx=10)
+
+        barre_paiement = ctk.CTkFrame(onglet_1)
+        barre_paiement.pack(fill="x", padx=10, pady=(0, 10))
+        ctk.CTkLabel(barre_paiement, text="Accueil - Licence :").pack(side="left", padx=10, pady=8)
+        self.champ_licence_paiement = ctk.CTkEntry(barre_paiement, width=140, placeholder_text="Ex : 67890")
+        self.champ_licence_paiement.pack(side="left", padx=5, pady=8)
+        ctk.CTkButton(
+            barre_paiement,
+            text="Valider paiement",
+            command=self.valider_paiement_joueur
+        ).pack(side="left", padx=10, pady=8)
+
 
         self.zone_joueurs = ctk.CTkTextbox(onglet_1, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
@@ -207,7 +222,14 @@ class InterfaceTournoi(ctk.CTk):
             self.zone_joueurs.delete("1.0", "end")
             self.zone_joueurs.insert("end", str(len(joueurs)) + " joueur(s) inscrit(s) :\n\n")
             for j in joueurs:
-                ligne = "- " + j.nom_complet + " | Licence : " + str(j.numero_de_licence) + " | Club : " + str(j.club) + " | Classement : " + str(j.classement) + "\n"
+                ligne = (
+                    "- " + j.nom_complet
+                    + " | Licence : " + str(j.numero_de_licence)
+                    + " | Club : " + str(j.club)
+                    + " | Classement : " + str(j.classement)
+                    + " | Statut : " + j.statut_financier
+                    + " (" + str(j.montant_inscription) + " €)\n"
+                )
                 self.zone_joueurs.insert("end", ligne)
 
         self.dessiner_poules()
@@ -232,6 +254,25 @@ class InterfaceTournoi(ctk.CTk):
             self.rafraichir_vues()
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
+
+    def valider_paiement_joueur(self):
+        licence = self.champ_licence_paiement.get().strip()
+        if licence == "":
+            messagebox.showwarning("Attention", "Entrez un numéro de licence.")
+            return
+
+        try:
+            joueur = self.tournoi.recup_joueur_licence(licence)
+            joueur.valider_paiement()
+            self.champ_licence_paiement.delete(0, "end")
+            self.rafraichir_vues()
+            messagebox.showinfo(
+                "Paiement validé",
+                f"{joueur.nom_complet} est maintenant 'Payé' ({joueur.montant_inscription} €)."
+            )
+        except Exception as erreur:
+            messagebox.showerror("Erreur", str(erreur))
+
 
     def generer_poules(self):
         try:
@@ -451,6 +492,16 @@ class InterfaceTournoi(ctk.CTk):
             )
             label_match.pack(side="left", padx=10)
 
+            case_table = ctk.CTkEntry(ligne_haut, width=45, justify="center", placeholder_text="T°")
+            case_table.pack(side="left", padx=(10, 4))
+
+            ctk.CTkButton(
+                ligne_haut,
+                text="Table",
+                width=60,
+                command=lambda m=match, entry=case_table: self.assigner_table_match(m, entry)
+            ).pack(side="left", padx=4)
+
             verrouille = match.est_termine and not est_orga
             label_statut = ctk.CTkLabel(
                 ligne_haut,
@@ -495,6 +546,19 @@ class InterfaceTournoi(ctk.CTk):
             btn_valider.pack(side="right", padx=8)
 
             self.cases_scores.append((match, champs_sets))
+
+    def assigner_table_match(self, match, entry_table):
+        texte = entry_table.get().strip()
+        try:
+            numero = int(texte)
+            self.gestion_tables.attribuer_match(numero, match)
+            messagebox.showinfo("Table assignée", f"Match placé sur la table {numero}.")
+        except PaiementRequisError as erreur:
+            messagebox.showwarning("Accès table bloqué", str(erreur))
+        except ValueError as erreur:
+            messagebox.showerror("Erreur", str(erreur))
+
+
     def _lire_sets(self, champs_sets):
         # lit les cases d'un match et renvoie une liste de tuples [(p1, p2), ...]
         sets_saisis = []
