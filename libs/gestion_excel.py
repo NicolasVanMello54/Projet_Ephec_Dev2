@@ -14,11 +14,19 @@ from libs.exceptions import AllErrors
 
 
 class GestionExcel:
-    """S'occupe uniquement de lire et écrire les fichiers Excel"""
+    @staticmethod
+    def _ajuster_colonnes(feuille):
+        for colonne in feuille.columns:
+            largeur_max = 0
+            for cell in colonne:
+                if cell.value is not None:
+                    longueur = len(str(cell.value))
+                    if longueur > largeur_max:
+                        largeur_max = longueur
+            feuille.column_dimensions[colonne[0].column_letter].width = largeur_max + 3
 
     @staticmethod
     def lire_joueurs(chemin_fichier):
-        """Lit le fichier Excel et retourne un dictionnaire {licence: Joueur}"""
         AllErrors.verify_if_file_exists(chemin_fichier)
 
         wb = load_workbook(filename=chemin_fichier)
@@ -34,7 +42,6 @@ class GestionExcel:
             date_naissance = ligne[5].value
             tableau_demande = ligne[6].value
 
-            # On ignore les lignes vides s'il y en a
             if nom is None:
                 continue
 
@@ -46,14 +53,14 @@ class GestionExcel:
 
     @staticmethod
     def enregistrer_excel(matchs, fichier_sortie):
-        """Enregistre les matchs, les licences et le détail des sets dans un fichier Excel."""
         workbook = Workbook()
         feuille = workbook.active
         feuille.title = "Matchs et scores"
 
-        # Titres des colonnes
         feuille.append([
+            "Phase",
             "Poule",
+            "Statut",
             "Licence 1",
             "Joueur 1",
             "Score 1",
@@ -64,16 +71,15 @@ class GestionExcel:
         ])
 
         for match in matchs:
-            # On rassemble les scores de chaque set dans une liste (ex: ["11-7", "9-11", ...])
             liste_sets = []
             for s in match.sets:
                 liste_sets.append(f"{s.point1}-{s.point2}")
-
-            # On colle les sets avec " / " entre chaque (reste vide si le match n'est pas joue)
             detail_sets = " / ".join(liste_sets)
 
             feuille.append([
+                match.phase,
                 match.poule,
+                match.statut,
                 match.joueur1.numero_de_licence,
                 match.joueur1.nom_complet,
                 match.score1,
@@ -83,15 +89,41 @@ class GestionExcel:
                 detail_sets
             ])
 
-        # Ajuste automatiquement la largeur des colonnes selon le texte le plus long
-        for colonne in feuille.columns:
-            largeur_max = 0
-            for cell in colonne:
-                if cell.value is not None:
-                    longueur = len(str(cell.value))
-                    if longueur > largeur_max:
-                        largeur_max = longueur
-            feuille.column_dimensions[colonne[0].column_letter].width = largeur_max + 3
+        GestionExcel._ajuster_colonnes(feuille)
+        workbook.save(fichier_sortie)
+        workbook.close()
 
+    @staticmethod
+    def generer_feuilles_match(matchs, fichier_sortie):
+        workbook = Workbook()
+        feuille = workbook.active
+        feuille.title = "Feuilles de match"
+
+        feuille.append([
+            "ID Match",
+            "Phase",
+            "Poule / Tour",
+            "Joueur 1",
+            "Joueur 2",
+            "Set 1",
+            "Set 2",
+            "Set 3",
+            "Set 4",
+            "Set 5",
+            "Vainqueur",
+            "Signatures"
+        ])
+
+        for match in matchs:
+            feuille.append([
+                match.identifiant,
+                match.phase,
+                match.poule,
+                f"{match.joueur1.nom_complet} ({match.joueur1.club})",
+                f"{match.joueur2.nom_complet} ({match.joueur2.club})",
+                "", "", "", "", "", "", ""
+            ])
+
+        GestionExcel._ajuster_colonnes(feuille)
         workbook.save(fichier_sortie)
         workbook.close()

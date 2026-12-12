@@ -1,34 +1,53 @@
-class GestionTables:
+from libs.exceptions import PermissionRefuseeError
 
+
+class GestionTables:
     def __init__(self, numeros_tables):
         self.__tables = {}
-
         for numero in numeros_tables:
+            if numero in self.__tables:
+                raise ValueError("Ce numéro de table existe déjà.")
             self.__tables[numero] = None
+
+    def _verifier_permission(self, utilisateur):
+        if utilisateur is None:
+            raise PermissionRefuseeError("Vous devez être connecté pour effectuer cette action.")
+        utilisateur.verifier_permission("comite")
+
     def table_est_libre(self, numero):
         if numero not in self.__tables:
             raise ValueError("Cette table n'existe pas.")
-
         return self.__tables[numero] is None
-    def attribuer_match(self, numero, match):
+
+    def attribuer_match(self, numero, match, utilisateur):
+        self._verifier_permission(utilisateur)
         if numero not in self.__tables:
             raise ValueError("Cette table n'existe pas.")
-
         if not self.table_est_libre(numero):
             raise ValueError("Cette table est déjà occupée.")
-
-        if match.est_termine:
+        if match.est_termine or match.est_annule:
             raise ValueError("Ce match est déjà terminé.")
-
+        for match_attribue in self.__tables.values():
+            if match_attribue is match:
+                raise ValueError("Ce match est déjà attribué à une autre table.")
         self.__tables[numero] = match
-    def liberer_table(self, numero):
+
+    def liberer_table(self, numero, utilisateur):
+        self._verifier_permission(utilisateur)
         if numero not in self.__tables:
             raise ValueError("Cette table n'existe pas.")
-
         if self.__tables[numero] is None:
             raise ValueError("Cette table est déjà libre.")
-
         if not self.__tables[numero].est_termine:
-            raise ValueError("Le match n'est pas encore terminé.")
-
+            raise ValueError("Impossible de libérer une table avant la fin du match.")
         self.__tables[numero] = None
+
+    def recuperer_table_match(self, match):
+        for numero, match_attribue in self.__tables.items():
+            if match_attribue is match:
+                return numero
+        return None
+
+    @property
+    def tables(self):
+        return self.__tables.copy()
