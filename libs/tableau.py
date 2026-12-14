@@ -1,0 +1,232 @@
+import random
+from libs.poule import Poule
+from libs.phase_finale import PhaseFinale
+from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
+
+
+class Tableau:
+    def __init__(self, nom, age_maximum=None, classement_min=None, classement_max=None):
+        self.__nom = nom
+        self.__age_maximum = age_maximum
+        self.__classement_min = classement_min
+        self.__classement_max = classement_max
+        self.__inscriptions_closes = False
+        self.__inscriptions = []
+        self.poules = []
+        self.phase_finale = None
+
+    @property
+    def nom(self):
+        return self.__nom
+
+    @property
+    def age_maximum(self):
+        return self.__age_maximum
+
+    @property
+    def classement_min(self):
+        return self.__classement_min
+
+    @property
+    def classement_max(self):
+        return self.__classement_max
+
+    @property
+    def inscriptions_closes(self):
+        return self.__inscriptions_closes
+
+    @property
+    def inscriptions(self):
+        return self.__inscriptions.copy()
+
+    @staticmethod
+    def _verifier_organisateur(utilisateur):
+        if utilisateur is None:
+            raise PermissionRefuseeError("Vous devez être connecté en tant qu'organisateur.")
+        utilisateur.verifier_permission("organisateur")
+
+    @staticmethod
+    def _cle_classement(classement):
+        texte = str(classement or "").strip().upper()
+        if texte == "NC":
+            return (5, 0)
+        lettres = "ABCDE"
+        if len(texte) > 0 and texte[0] in lettres:
+            chiffres = texte[1:]
+            numero = int(chiffres) if chiffres.isdigit() else 0
+            return (lettres.index(texte[0]), numero)
+        return (6, 0)
+
+    def est_eligible(self, joueur):
+        if joueur.age < 7:
+            return False
+        if self.__age_maximum is not None and joueur.age > self.__age_maximum:
+            return False
+
+        cle_joueur = self._cle_classement(joueur.classement)
+        if self.__classement_max is not None:
+            if cle_joueur < self._cle_classement(self.__classement_max):
+                return False
+        if self.__classement_min is not None:
+            if cle_joueur > self._cle_classement(self.__classement_min):
+                return False
+
+        return True
+
+    def ajouter_inscription(self, inscription):
+        if self.__inscriptions_closes:
+            raise ValueError(f"Les inscriptions pour le tableau '{self.__nom}' sont clôturées.")
+        for existante in self.__inscriptions:
+            if existante.joueur.numero_de_licence == inscription.joueur.numero_de_licence:
+                raise ValueError(f"{inscription.joueur.nom_complet} est déjà inscrit dans '{self.__nom}'.")
+        self.__inscriptions.append(inscription)
+
+    def cloturer_inscriptions(self, utilisateur):
+        self._verifier_organisateur(utilisateur)
+        self.__inscriptions_closes = True
+
+    def recup_joueurs_inscrits(self):
+        joueurs = []
+        for inscription in self.__inscriptions:
+            joueurs.append(inscription.joueur)
+        return joueurs
+
+    def recup_joueurs_valides(self):
+        joueurs = []
+        for inscription in self.__inscriptions:
+            if inscription.est_valide_pour_jouer():
+                joueurs.append(inscription.joueur)
+        return joueurs
+
+    def recup_poule(self, nom_poule):
+        for poule in self.poules:
+            if poule.nom == nom_poule:
+                return poule
+        raise ValueError(f"La poule '{nom_poule}' n'existe pas dans '{self.__nom}'.")
+
+    def recup_poule_du_joueur(self, joueur):
+        for poule in self.poules:
+            if joueur in poule.joueurs:
+                return poule
+        raise JoueurIntrouvable(f"{joueur.nom_complet} n'est dans aucune poule du tableau '{self.__nom}'.")
+
+    @staticmethod
+    def _eviter_doublons_club(groups):
+        nb_poules = len(groups)
+        for idx_poule in range(nb_poules):
+            groupe = groups[idx_poule]
+            for pos in range(1, len(groupe)):
+                joueur = groupe[pos]
+                clubs_autres = [j.club for k, j in enumerate(groupe) if k != pos]
+                if joueur.club not in clubs_autres:
+                    continue
+                for autre_idx in range(nb_poules):
+                    if autre_idx == idx_poule or pos >= len(groups[autre_idx]):
+                        continue
+                    autre_groupe = groups[autre_idx]
+                    candidat = autre_groupe[pos]
+                    clubs_autre_poule = [j.club for k, j in enumerate(autre_groupe) if k != pos]
+                    if candidat.club not in clubs_autres and joueur.club not in clubs_autre_poule:
+                        groupe[pos], autre_groupe[pos] = candidat, joueur
+                        break
+
+    def generer_poules(self, taille_poule=4, utilisateur=None):
+        self._verifier_organisateur(utilisateur)
+
+        if not isinstance(taille_poule, int) or isinstance(taille_poule, bool) or taille_poule not in (3, 4):
+            raise ValueError("Les poules doivent être de 3 ou 4 joueurs.")
+
+        players = self.recup_joueurs_valides()
+        if len(players) == 0:
+            raise ValueError(f"Aucun joueur valide dans le tableau '{self.__nom}'.")
+        if len(players) in (1, 2, 5):
+            raise ValueError(f"Impossible de faire des poules de 3 ou 4 joueurs avec {len(players)} joueur(s) dans '{self.__nom}'.")
+
+        random.shuffle(players)
+        players.sort(key=lambda joueur: self._cle_classement(joueur.classement))
+
+        if taille_poule == 4:
+            num_groups = (len(players) + 3) // 4
+        else:
+            num_groups = len(players) // 3
+
+        groups = []
+        for _ in range(num_groups):
+            groups.append([])
+
+        poule_actuelle = 0
+        sens = 1
+        for player in players:
+            groups[poule_actuelle].append(player)
+            poule_actuelle = poule_actuelle + sens
+            if poule_actuelle == num_groups:
+                poule_actuelle = num_groups - 1
+                sens = -1
+            elif poule_actuelle == -1:
+                poule_actuelle = 0
+                sens = 1
+
+        self._eviter_doublons_club(groups)
+
+        self.poules = []
+        self.phase_finale = None
+        numero_poule = 1
+        for groupe in groups:
+            nom_poule = f"{self.__nom} - Poule {numero_poule}"
+            self.poules.append(Poule(nom_poule, groupe))
+            numero_poule += 1
+
+        return self.poules
+
+    def deplacer_joueur(self, joueur, cible, user):
+        self._verifier_organisateur(user)
+
+        poule_source = self.recup_poule_du_joueur(joueur)
+        poule_cible = self.recup_poule(cible)
+
+        if poule_source is poule_cible:
+            return False
+
+        poule_source.joueurs.remove(joueur)
+        poule_cible.joueurs.append(joueur)
+
+        poule_source.creer_matchs()
+        poule_cible.creer_matchs()
+
+        if len(poule_source.joueurs) == 0:
+            self.poules.remove(poule_source)
+
+        self.phase_finale = None
+        return True
+
+    def generer_phase_finale(self, utilisateur, tirages_manuels_par_poule=None):
+        self._verifier_organisateur(utilisateur)
+        self.phase_finale = PhaseFinale(self.poules, tirages_manuels_par_poule, utilisateur)
+        return self.phase_finale
+
+    def determiner_classement_complet(self, tirages_manuels_par_poule=None, utilisateur=None):
+        if tirages_manuels_par_poule is None:
+            tirages_manuels_par_poule = {}
+        if len(self.poules) == 0:
+            return f"Aucune poule générée pour {self.__nom}."
+
+        resultat_total = f"\n========== {self.__nom.upper()} ==========\n"
+        for poule in self.poules:
+            tirages = tirages_manuels_par_poule.get(poule.nom, {})
+            resultat_total += poule.determiner_vainqueur(tirages, utilisateur)
+        return resultat_total
+
+    def recup_tous_les_matchs(self, inclure_phase_finale=False):
+        tous_les_matchs = []
+        for poule in self.poules:
+            for match in poule.matchs:
+                tous_les_matchs.append(match)
+
+        if inclure_phase_finale and self.phase_finale is not None:
+            for match in self.phase_finale.recup_vrais_matchs():
+                tous_les_matchs.append(match)
+
+        return tous_les_matchs
+
+    def __str__(self):
+        return f"Tableau {self.__nom} ({len(self.__inscriptions)} inscrit(s))"

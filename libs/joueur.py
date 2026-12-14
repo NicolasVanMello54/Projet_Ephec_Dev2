@@ -6,10 +6,11 @@ Ajout uniquement de la propriété nom_complet pour faciliter l'affichage.
 
 
 from datetime import date
+from libs.exceptions import PermissionRefuseeError
 
 
 class Joueur:
-    def __init__(self, nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande, score=0):
+    def __init__(self, nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande=None, score=0, present=True):
         self.__nom = nom
         self.__prenom = prenom
         self.__numero_de_licence = numero_de_licence
@@ -18,12 +19,12 @@ class Joueur:
         self.__date_naissance = date.fromisoformat(str(date_naissance))
         self.tableau_demande = tableau_demande
         self.__score = score
+        self.__present = bool(present)
 
-        # Vérification des règles d'inscription
         if self.age < 7:
-            raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans (minimum 7 ans requis pour s'inscrire)")
-        if "jeune" in str(self.tableau_demande).lower() and self.age >= 15:
-            raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans et ne peut pas s'inscrire dans le tableau jeune")
+            raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans (minimum 7 ans requis).")
+        if tableau_demande is not None and "jeune" in str(self.tableau_demande).lower() and self.age >= 15:
+            raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans et ne peut pas s'inscrire dans le tableau Jeunes.")
 
     @property
     def nom(self):
@@ -64,6 +65,22 @@ class Joueur:
     @property
     def classement(self):
         return self.__classement
+
+    @property
+    def present(self):
+        return self.__present
+
+    def valider_presence(self, utilisateur):
+        if utilisateur is None:
+            raise PermissionRefuseeError("Vous devez être connecté pour valider une présence.")
+        utilisateur.verifier_permission("comite")
+        self.__present = True
+
+    def declarer_absent(self, utilisateur):
+        if utilisateur is None:
+            raise PermissionRefuseeError("Vous devez être connecté pour déclarer une absence.")
+        utilisateur.verifier_permission("comite")
+        self.__present = False
 
     def changer_classement(self, classement):
         self.__classement = classement
