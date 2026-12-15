@@ -1,4 +1,6 @@
 from libs.exceptions import PermissionRefuseeError
+from libs.exceptions import PaiementRequisError
+
 
 
 class GestionTables:
@@ -30,6 +32,13 @@ class GestionTables:
         for match_attribue in self.__tables.values():
             if match_attribue is match:
                 raise ValueError("Ce match est déjà attribué à une autre table.")
+
+        listeJoueurs = [match.joueur1, match.joueur2]
+        for joueur in listeJoueurs:
+            if joueur.statut_financier == "Non payé":
+                raise PaiementRequisError("Attribution bloquée : " + str(joueur.nom_complet) + " est 'Non payé' (" + str(joueur.montant_inscription) + " € à régler).")
+        #on parcourt la liste des joueurs et on regarde si c'est pas payé, si c'est le cas, lever une erreur
+
         self.__tables[numero] = match
 
     def liberer_table(self, numero, utilisateur):

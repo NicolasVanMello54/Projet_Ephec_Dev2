@@ -8,9 +8,12 @@ Ajout uniquement de la propriété nom_complet pour faciliter l'affichage.
 from datetime import date
 from libs.exceptions import PermissionRefuseeError
 
+TARIF_PAR_TABLEAU = 8
+#variable en global ou alors à mettre dans la classe Joueur, à voir
+
 
 class Joueur:
-    def __init__(self, nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande=None, score=0, present=True):
+    def __init__(self, nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande=None, score=0, present=True,statut_financier="Non payé"):
         self.__nom = nom
         self.__prenom = prenom
         self.__numero_de_licence = numero_de_licence
@@ -21,6 +24,26 @@ class Joueur:
         self.__score = score
         self.__present = bool(present)
 
+        if statut_financier is None or str(statut_financier).strip() == "":
+            # on teste si cellule Excel de statut_financier était vide ou juste des espaces
+            # si oui, la valeur par défaut est "Non payé" par sécurité
+            statut = "Non payé"
+            #statut est un brouillon de travail
+        else:
+            statut = str(statut_financier).strip()
+
+        if statut.lower() == "payé" or statut.lower() == "paye":
+            #.lower() dans le test pour éviter la casse
+            self.__statut_financier = "Payé"
+        elif statut.lower() == "non payé" or statut.lower() == "non paye":
+            #.lower() dans le test pour éviter la casse
+            self.__statut_financier = "Non payé"
+        else:
+            raise ValueError("Statut financier invalide : " + str(statut_financier) + " (attendu : 'Payé' ou 'Non payé').")
+            #on lève l'erreur de valeur si le statut financier est invalide
+
+
+        # Vérification des règles d'inscription
         if self.age < 7:
             raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans (minimum 7 ans requis).")
         if tableau_demande is not None and "jeune" in str(self.tableau_demande).lower() and self.age >= 15:
@@ -82,6 +105,30 @@ class Joueur:
         utilisateur.verifier_permission("comite")
         self.__present = False
 
+    @property
+    def statut_financier(self):
+        return self.__statut_financier
+
+    @property
+    def montant_inscription(self):
+        #8 € par tableau demandé
+        if not self.tableau_demande:
+            return 0
+
+        morceaux = str(self.tableau_demande).split(",")
+        tableaux = list()
+        for t in morceaux:
+            tableau_propre = t.strip()
+            if tableau_propre != "":
+                tableaux.append(tableau_propre)
+
+        return len(tableaux) * TARIF_PAR_TABLEAU
+
+    def valider_paiement(self):
+        """Passe le statut financier du joueur à 'Payé' le jour J."""
+        self.__statut_financier = "Payé"
+
+
     def changer_classement(self, classement):
         self.__classement = classement
 
@@ -94,4 +141,4 @@ class Joueur:
         self.__score += points
 
     def __str__(self):
-        return f"{self.prenom} {self.nom} | Licence : {self.numero_de_licence} | Club : {self.club} | Classement : {self.classement} | Score: {self.score}"
+        return f"{self.prenom} {self.nom} | Licence : {self.numero_de_licence} | Club : {self.club} | Classement : {self.classement} | Score: {self.score} | Statut : {self.statut_financier} ({self.montant_inscription} €)"

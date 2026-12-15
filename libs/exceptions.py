@@ -25,6 +25,12 @@ class InputTypeError(DatasheetError):
 class JoueurIntrouvable(Exception):
     pass
 
+class PaiementRequisError(Exception):
+    pass
+#la commande pass permet d'hériter du fonctionnement de 'Exception' càd,
+#stocker un message d'erreur, l'afficher, pouvoir être utilisé par la commande raise,
+#être reconnue par except si utilisé
+
 
 class AllErrors:
 

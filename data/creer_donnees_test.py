@@ -12,23 +12,23 @@ ws = wb.active
 ws.title = "Joueurs"
 
 # En-tête du tableau
-ws.append(["nom", "prenom", "numero_de_licence", "club", "classement", "date_naissance", "tableau_demande"])
+ws.append(["nom", "prenom", "numero_de_licence", "club", "classement", "date_naissance", "tableau_demande","statut_financier"])
 
 # 1. Données de test initiales (12 joueurs)
 # Note : Jean Dupont a été passé à 2013-01-01 (13 ans) pour respecter la limite de 15 ans max en "Jeunes"
 joueurs_initiaux = [
-    ["Dupont", "Jean", "12345", "Wavre TT", "B14", "2013-01-01", "Jeunes"],
-    ["Martin", "Sophie", "67890", "Louvain TT", "C6", "2016-05-15", "Jeunes"],
-    ["Durand", "Pierre", "54321", "Brussell TT", "B2", "2014-08-20", "Jeunes"],
-    ["Lefevre", "Marie", "98765", "Namur TT", "D4", "2002-03-10", "Debutants"],
-    ["Moreau", "Romy", "84329", "Anvers TT", "C2", "2003-07-25", "Debutants"],
-    ["Thomas", "Leo", "73829", "Manage TT", "D6", "2001-11-05", "Debutants"],
-    ["Bernard", "Brandon", "21983", "Wavre TT", "C8", "1999-09-12", "Intermediaires"],
-    ["Pernelle", "Alice", "39431", "Liege TT", "C3", "2000-12-25", "Intermediaires"],
-    ["Savine", "Emma", "29394", "Liege TT", "C3", "2001-06-30", "Intermediaires"],
-    ["Sanchez", "Rick", "19204", "C-137 TT", "D17", "2004-02-18", "Confirmes"],
-    ["Smith", "Morty", "19384", "C-137 TT", "B3", "2005-08-08", "Confirmes"],
-    ["Abel", "Carl", "24018", "Namur TT", "A14", "2006-04-20", "Confirmes"],
+    ["Dupont", "Jean", "12345", "Wavre TT", "B14", "2013-01-01", "Jeunes", "Payé"],
+    ["Martin", "Sophie", "67890", "Louvain TT", "C6", "2016-05-15", "Jeunes", "Non payé"],
+    ["Durand", "Pierre", "54321", "Brussell TT", "B2", "2014-08-20", "Jeunes", "Payé"],
+    ["Lefevre", "Marie", "98765", "Namur TT", "D4", "2002-03-10", "Debutants", "Payé"],
+    ["Moreau", "Romy", "84329", "Anvers TT", "C2", "2003-07-25", "Debutants", "Non payé"],
+    ["Thomas", "Leo", "73829", "Manage TT", "D6", "2001-11-05", "Debutants", "Payé"],
+    ["Bernard", "Brandon", "21983", "Wavre TT", "C8", "1999-09-12", "Intermediaires", "Payé"],
+    ["Pernelle", "Alice", "39431", "Liege TT", "C3", "2000-12-25", "Intermediaires", "Payé"],
+    ["Savine", "Emma", "29394", "Liege TT", "C3", "2001-06-30", "Intermediaires", "Payé"],
+    ["Sanchez", "Rick", "19204", "C-137 TT", "D17", "2004-02-18", "Confirmes", "Payé"],
+    ["Smith", "Morty", "19384", "C-137 TT", "B3", "2005-08-08", "Confirmes", "Payé"],
+    ["Abel", "Carl", "24018", "Namur TT", "A14", "2006-04-20", "Confirmes", "Payé"],
 ]
 
 licences_utilisees = set()
@@ -133,7 +133,8 @@ for tableau, regles in config_tableaux.items():
         classement = random.choice(regles["classements"])
         date_naissance = generer_date_naissance(regles["age_min"], regles["age_max"])
 
-        ws.append([nom, prenom, licence, club, classement, date_naissance, tableau])
+        statut_financier = random.choice(["Payé", "Non payé"])
+        ws.append([nom, prenom, licence, club, classement, date_naissance, tableau, statut_financier])
 
 dossier_script = Path(__file__).resolve().parent
 chemin_excel = dossier_script / "joueurs.xlsx"
