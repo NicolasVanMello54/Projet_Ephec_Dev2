@@ -92,6 +92,13 @@ class TestDeplacerJoueur(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tournoi.deplacer_joueur(self.poule1.joueurs[0], "Intermédiaires - Poule 9")
 
+    def test_comite_ne_peut_pas_deplacer(self):
+        self.tournoi.definir_utilisateur(COMITE)
+
+        with self.assertRaises(PermissionRefuseeError):
+            self.tournoi.deplacer_joueur(self.poule1.joueurs[0], self.POULE_2)
+
+
 
 
 if __name__ == "__main__":
