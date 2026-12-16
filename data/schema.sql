@@ -38,8 +38,12 @@ CREATE TABLE IF NOT EXISTS tableau (
 
 CREATE TABLE IF NOT EXISTS poule (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tableau_id INTEGER NOT NULL,
+    nom TEXT NOT NULL,
     numero INTEGER NOT NULL CHECK(numero >= 1),
-    cloturee INTEGER NOT NULL DEFAULT 0 CHECK(cloturee IN (0, 1))
+    cloturee INTEGER NOT NULL DEFAULT 0 CHECK(cloturee IN (0, 1)),
+    UNIQUE (tableau_id, numero),
+    FOREIGN KEY (tableau_id) REFERENCES tableau(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS inscription (
@@ -51,6 +55,7 @@ CREATE TABLE IF NOT EXISTS inscription (
     paye INTEGER NOT NULL DEFAULT 0 CHECK(paye IN (0, 1)),
     decale INTEGER NOT NULL DEFAULT 0 CHECK(decale IN (0, 1)),
     rang_tirage INTEGER,
+    abandon INTEGER NOT NULL DEFAULT 0 CHECK(abandon IN (0, 1)),
     UNIQUE (licence, tableau_id),
     FOREIGN KEY (licence) REFERENCES joueur(licence)
         ON UPDATE CASCADE
@@ -69,6 +74,7 @@ CREATE TABLE IF NOT EXISTS table_jeu (
 
 CREATE TABLE IF NOT EXISTS match (
     id TEXT PRIMARY KEY,
+    poule_id INTEGER,
     phase TEXT NOT NULL CHECK(phase IN ('Poule', 'Élimination directe')),
     tour TEXT,
     position INTEGER,
@@ -77,7 +83,8 @@ CREATE TABLE IF NOT EXISTS match (
         CHECK(statut IN ('À jouer', 'En cours', 'Terminé', 'Forfait', 'Annulé')),
     FOREIGN KEY (numero_table) REFERENCES table_jeu(numero)
         ON UPDATE CASCADE
-        ON DELETE SET NULL
+        ON DELETE SET NULL,
+    FOREIGN KEY (poule_id) REFERENCES poule(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS participation (
