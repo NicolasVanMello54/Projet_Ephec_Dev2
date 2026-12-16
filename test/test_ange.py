@@ -1,9 +1,10 @@
 import unittest
-from libs.exceptions import DatasheetError, InputTypeError, JoueurIntrouvable, AllErrors
+from libs.exceptions import DatasheetError, InputTypeError, JoueurIntrouvable, AllErrors, PermissionRefuseeError
 from unittest.mock import patch
 from libs.joueur import Joueur
 from libs.tournoi import Tournoi
 from libs.security.utilisateur import Utilisateur
+from test.outils import ORGANISATEUR, COMITE, creer_joueur, creer_tournoi
 
 
 # classe de tests pour la fonction generer_poules
@@ -35,11 +36,16 @@ class TestGenererPoules(unittest.TestCase):
                     self.tournoi.generer_poules(taille_poule=mauvaise_taille)
                     
     def test_tournoi_vide_leve_value_error(self):
-        tournoi_vide = Tournoi()
-
+        tournoi_vide = Tournoi(utilisateur=ORGANISATEUR)
 
         with self.assertRaises(ValueError):
             tournoi_vide.generer_poules(taille_poule=4)
+
+    def test_comite_ne_peut_pas_generer_les_poules(self):
+        self.tournoi.definir_utilisateur(COMITE)
+
+        with self.assertRaises(PermissionRefuseeError):
+            self.tournoi.generer_poules(taille_poule=3)
     @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
     def test_serpentin_6_joueurs_taille_3_repartit_en_2_poules(self, mock_shuffle):
         poules = self.tournoi.generer_poules(taille_poule=3)
