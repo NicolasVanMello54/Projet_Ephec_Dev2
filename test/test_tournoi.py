@@ -74,6 +74,12 @@ class TestDeplacerJoueur(unittest.TestCase):
         self.assertEqual(len(self.poule1.matchs), 1)  
         # 4 joueurs joueunt à 6 matchs
         self.assertEqual(len(self.poule2.matchs), 6)   
+        
+    def test_deplacer_dans_sa_propre_poule_ne_change_rien(self):
+        joueur = self.poule1.joueurs[0]
+
+        self.assertFalse(self.tournoi.deplacer_joueur(joueur, self.POULE_1))
+        self.assertEqual(len(self.poule1.joueurs), 3)
 
 
 if __name__ == "__main__":
