@@ -80,6 +80,18 @@ class TestDeplacerJoueur(unittest.TestCase):
 
         self.assertFalse(self.tournoi.deplacer_joueur(joueur, self.POULE_1))
         self.assertEqual(len(self.poule1.joueurs), 3)
+        
+    def test_une_poule_videe_est_supprimee(self):
+        for joueur in list(self.poule1.joueurs):
+            self.tournoi.deplacer_joueur(joueur, self.POULE_2)
+
+        self.assertEqual([p.nom for p in self.tournoi.poules], [self.POULE_2])
+        self.assertEqual(len(self.poule2.joueurs), 6)
+
+    def test_poule_inexistante_leve_value_error(self):
+        with self.assertRaises(ValueError):
+            self.tournoi.deplacer_joueur(self.poule1.joueurs[0], "Intermédiaires - Poule 9")
+
 
 
 if __name__ == "__main__":
