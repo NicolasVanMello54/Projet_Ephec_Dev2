@@ -7,7 +7,6 @@ from test.outils import COMITE, creer_joueur, creer_tournoi
 class TestRecupJoueursParTableau(unittest.TestCase):
 
     def setUp(self):
-        # j1 et j3 dans Intermédiaires (C2, D0), j2 dans Confirmés (B4)
         self.j1 = creer_joueur("123456", "Dupont", "Jean", classement="C2", tableau="Intermediaires")
         self.j2 = creer_joueur("234567", "Martin", "Alice", classement="B4", tableau="Confirmes")
         self.j3 = creer_joueur("345678", "Bernard", "Luc", classement="D0", tableau="Intermediaires")
@@ -66,6 +65,16 @@ class TestDeplacerJoueur(unittest.TestCase):
         self.assertNotIn(joueur, self.poule1.joueurs)
         self.assertIn(joueur, self.poule2.joueurs)
         self.assertEqual(self.tournoi.recup_poule_du_joueur(joueur), self.poule2)
+          
+    def test_les_matchs_des_deux_poules_sont_recrees(self):
+        joueur = self.poule1.joueurs[0]
+
+        self.tournoi.deplacer_joueur(joueur, self.POULE_2)
+        # 2 joueurs jouent à 1 match
+        self.assertEqual(len(self.poule1.matchs), 1)  
+        # 4 joueurs joueunt à 6 matchs
+        self.assertEqual(len(self.poule2.matchs), 6)   
+
 
 if __name__ == "__main__":
     unittest.main()
