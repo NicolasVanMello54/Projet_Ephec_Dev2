@@ -9,3 +9,9 @@ diagrammes/Diagramme UML tournoi.drawio
 
 # fichiers de base de données
 *.db
+
+
+# fichiers de base de données
+*.db
+# SQLite (mode WAL)
+*.db-*

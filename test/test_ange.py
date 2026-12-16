@@ -10,7 +10,7 @@ from libs.security.utilisateur import Utilisateur
 class TestGenererPoules(unittest.TestCase):
 
     def setUp(self):
-        # La génération des poules est réservée à l'organisateur
+        # Données à utiliser pour les tests
         self.tournoi = Tournoi(Utilisateur("admin", "organisateur"))
         self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
         self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Double")
@@ -42,8 +42,6 @@ class TestGenererPoules(unittest.TestCase):
             tournoi_vide.generer_poules(taille_poule=4)
     @patch("libs.tournoi.random.shuffle", side_effect=lambda liste: None)
     def test_serpentin_6_joueurs_taille_3_repartit_en_2_poules(self, mock_shuffle):
-        # Ordre après tri par classement (EF-05.3) : j5 (B2), j2 (B4), j4 (C0), j1 (C2), j3 (D0), j6 (D2)
-        # Serpentin : Poule 1, Poule 2, puis retour Poule 2, Poule 1, puis Poule 1, Poule 2
         poules = self.tournoi.generer_poules(taille_poule=3)
 
         mock_shuffle.assert_called_once()
