@@ -18,3 +18,9 @@ def creer_joueur(licence, nom="Dupont", prenom="Jean", club=None, classement="C2
     if club is None:
         club= "Club" + str(licence)
     return Joueur(nom, prenom, str(licence), club, classement, date_naissance, tableau, statut_financier="Payé" if paye else "Non payé")
+
+# seul l'organisateur peut creer un tournoi et ajouter des joueurs
+def creer_tournoi(joueurs, utilisateur=ORGANISATEUR):
+    tournoi = Tournoi(utilisateur=utilisateur)
+    tournoi.ajouter_joueurs({joueur.numero_de_licence: joueur for joueur in joueurs})
+    return tournoi
