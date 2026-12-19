@@ -179,6 +179,7 @@ class InterfaceTournoi(ctk.CTk):
 
         self.zone_joueurs = ctk.CTkTextbox(onglet_1, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
+        self.zone_joueurs.configure(state="disabled") 
 
         barre_2 = ctk.CTkFrame(onglet_2)
         barre_2.pack(fill="x", padx=10, pady=10)
@@ -320,8 +321,10 @@ class InterfaceTournoi(ctk.CTk):
             texte = "".join(lignes)
 
         # Un seul insert au lieu d'un par joueur
+        self.zone_joueurs.configure(state="normal")
         self.zone_joueurs.delete("1.0", "end")
         self.zone_joueurs.insert("end", texte)
+        self.zone_joueurs.configure(state="disabled")
 
     def choisir_fichier(self):
         nouveau = filedialog.askopenfilename(filetypes=[("Fichiers Excel", "*.xlsx")])
