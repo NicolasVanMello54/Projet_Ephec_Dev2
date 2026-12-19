@@ -84,6 +84,9 @@ class CarteMatch(ctk.CTkFrame):
         self._on_valider = on_valider if on_valider is not None else app.sauvegarder_un_match
         self._signature = None
         self._forfaits_visibles = False
+        self._signature = None
+        self._forfaits_visibles = False
+        self._etat = None
 
         ligne_haut = ctk.CTkFrame(self, fg_color="transparent")
         ligne_haut.pack(fill="x", padx=8, pady=(6, 2))
