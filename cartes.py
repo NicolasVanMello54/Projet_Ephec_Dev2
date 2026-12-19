@@ -135,6 +135,21 @@ class CarteMatch(ctk.CTkFrame):
             command=lambda: app.declarer_forfait_match(self, self.match.joueur1))
 
         self.actualiser()
+        
+    def changer_match(self, match):
+        #reutiliser la même carte pour un autre match, ie on change le contenu de la carte sans recreer le widget pour cet element
+        
+        if match is self.match:
+            self.actualiser()
+            return 
+        self.match = match
+        self._signature = None
+        if self.label_poule is not None:
+            self.label_poule.configure(text=f"[{match.poule}]")
+        if self.case_table is not None:
+            self.case_table.delete(0, "end")
+            
+        self.actualiser()
 
     def lire_sets(self):
         """Lit les cases et renvoie [(points1, points2), ...] (la lecture est faite par gui.py)."""
