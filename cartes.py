@@ -90,9 +90,12 @@ class CarteMatch(ctk.CTkFrame):
 
         ligne_haut = ctk.CTkFrame(self, fg_color="transparent")
         ligne_haut.pack(fill="x", padx=8, pady=(6, 2))
-
+        
+        # Je garde la label dans une table pour pouvoir changer son texte quand la carte recoit un match d'une autre poule
+        self.label_poule = None
         if avec_table:
-            ctk.CTkLabel(ligne_haut, text=f"[{match.poule}]", anchor="w").pack(side="left")
+            self.label_poule = ctk.CTkLabel(ligne_haut, text=f"[{match.poule}]", anchor="w")
+            self.label_poule.pack(side="left")
 
         self.label_match = ctk.CTkLabel(ligne_haut, text="", font=ctk.CTkFont(weight="bold"))
         self.label_match.pack(side="left", padx=10)
