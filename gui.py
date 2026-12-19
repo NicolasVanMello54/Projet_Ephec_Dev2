@@ -140,7 +140,7 @@ class InterfaceTournoi(ctk.CTk):
 
         # Les cartes sont gardées en mémoire et réutilisées (voir cartes.py)
         self.cartes_poules = {}        # nom de poule
-        self.cartes_matchs = {}        # identifiant de match
+        self.cartes_matchs = []       # identifiant de match
         self.cartes_visibles = []      # cartes de match affichées en ce moment
         self.poule_affichee = {}       # nom de tableau -> nom de la poule affichée dans l'onglet Matchs
         self.cases_finale = {}         # cadre de la phase finale, le tour et le match
@@ -560,52 +560,51 @@ class InterfaceTournoi(ctk.CTk):
     def _changer_poule_affichee(self, nom_poule):
         self.poule_affichee[self.nom_tableau_actif] = nom_poule
         self.afficher_matchs()
-
+        
     def afficher_matchs(self):
-        """Affiche les matchs de la poule choisie en réutilisant les cartes déjà créées."""
+        """Affiche les matchs de la poule choisie. Les cartes de match sont créées une seule fois,
+        puis réutilisées : changer de poule ou de tableau ne fait que changer leur contenu."""
         tableau = self.tableau_actif()
-
-        # 1. Supprimer seulement les cartes des matchs qui n'existent plus (poules régénérées, joueur déplacé)
-        ids_existants = {match.identifiant for match in self.tournoi.recup_tous_les_matchs()}
-        for identifiant in list(self.cartes_matchs):
-            if identifiant not in ids_existants:
-                self.cartes_matchs.pop(identifiant).destroy()
-
-        # 2. Cacher les cartes affichées
-        for carte in self.cartes_visibles:
-            carte.pack_forget()
-        self.cartes_visibles = []
-        self.cases_scores = []
-        self.label_aucun_match.pack_forget()
-
         noms_poules = [poule.nom for poule in tableau.poules]
+
         if len(noms_poules) == 0:
+            matchs = []
             self.choix_poule.configure(values=["-"])
             self.choix_poule.set("-")
             self.label_aucun_match.configure(text=f"Aucun match généré pour {tableau.nom}.")
             self.label_aucun_match.pack(pady=20)
-            return
+        else:
+            self.label_aucun_match.pack_forget()
+            nom_poule = self.poule_affichee.get(tableau.nom)
+            if nom_poule not in noms_poules:
+                nom_poule = noms_poules[0]
+                self.poule_affichee[tableau.nom] = nom_poule
+            self.choix_poule.configure(values=noms_poules)
+            self.choix_poule.set(nom_poule)
+            matchs = tableau.recup_poule(nom_poule).matchs
 
-        nom_poule = self.poule_affichee.get(tableau.nom)
-        if nom_poule not in noms_poules:
-            nom_poule = noms_poules[0]
-            self.poule_affichee[tableau.nom] = nom_poule
-        self.choix_poule.configure(values=noms_poules)
-        self.choix_poule.set(nom_poule)
+        # 1. Créer seulement les cartes qui manquent (une seule fois pendant toute la session)
+        while len(self.cartes_matchs) < len(matchs):
+            match = matchs[len(self.cartes_matchs)]
+            self.cartes_matchs.append(CarteMatch(self.zone_matchs, self, match))
 
-        # 3. Afficher les matchs de cette poule : création si nouvelle carte, sinon simple mise à jour
-        for match in tableau.recup_poule(nom_poule).matchs:
-            carte = self.cartes_matchs.get(match.identifiant)
-            if carte is None:
-                carte = CarteMatch(self.zone_matchs, self, match)
-                self.cartes_matchs[match.identifiant] = carte
-            else:
-                carte.actualiser()
-            carte.pack(fill="x", pady=6, padx=5)
-            self.cartes_visibles.append(carte)
+        # 2. Donner son match à chaque carte ; on n'affiche ou ne cache que les cartes en plus ou en moins
+        nb_avant = len(self.cartes_visibles)
+        for index, carte in enumerate(self.cartes_matchs):
+            if index < len(matchs):
+                carte.changer_match(matchs[index])
+                if index >= nb_avant:
+                    carte.pack(fill="x", pady=6, padx=5)
+            elif index < nb_avant:
+                carte.pack_forget()
+        self.cartes_visibles = self.cartes_matchs[:len(matchs)]
+
+        # On revient en haut de la liste quand on change de poule ou de tableau
+        self.zone_matchs._parent_canvas.yview_moveto(0)
 
         # Gardé pour compatibilité : (match, cases des sets) des matchs affichés
         self.cases_scores = [(carte.match, carte.champs_sets) for carte in self.cartes_visibles]
+
 
     def declarer_forfait_match(self, carte, joueur_absent):
         try:

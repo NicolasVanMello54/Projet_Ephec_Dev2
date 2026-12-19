@@ -182,12 +182,16 @@ class CarteMatch(ctk.CTkFrame):
         if signature != self._signature:
             self._signature = signature
             self.ecrire_sets([(s.point1, s.point2) for s in match.sets])
+            self._etat = None
 
+                # On ne touche aux 11 widgets que si l'état change (configure redessine le widget)
         etat = "normal" if self.est_modifiable() else "disabled"
-        for case_1, case_2 in self.champs_sets:
-            case_1.configure(state=etat)
-            case_2.configure(state=etat)
-        self.btn_valider.configure(state=etat)
+        if etat != self._etat:
+            self._etat = etat
+            for case_1, case_2 in self.champs_sets:
+                case_1.configure(state=etat)
+                case_2.configure(state=etat)
+            self.btn_valider.configure(state=etat)
 
         if self.case_table is not None:
             numero = self.app.tournoi.gestion_tables.recuperer_table_match(match)
