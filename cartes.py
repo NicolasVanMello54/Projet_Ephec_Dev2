@@ -57,7 +57,7 @@ class CartePoule(ctk.CTkFrame):
         abandons = poule.joueurs_abandonnes
 
         for joueur in poule.joueurs:
-            suffixe = " [Abandon]" if joueur.numero_licence in abandons else ""
+            suffixe = " [Abandon]" if joueur.numero_de_licence in abandons else ""
             
             bloc = ctk.CTkLabel(
                 self.zone_joueurs,
