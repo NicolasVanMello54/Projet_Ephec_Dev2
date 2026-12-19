@@ -34,3 +34,40 @@ class CartePoule(ctk.CTkFrame):
         )
         
         return joueurs, self.app.utilisateur.est_organisateur()
+    
+    
+    def actualiser(self, poule):
+        # Mise à jour de la carte: seuls les joueurs sont recrées et seulement s'ils ont changé
+        self.poule = poule
+        self.titre.configure(text=poule.nom + "  (" + str(len(poule.joueurs)) + " joueurs)")
+        
+        signature = self._calculer_signature(poule)
+        
+        if signature == self._signature:
+            return 
+        self._signature = signature
+        
+        
+        for bloc in self._blocs_joueurs:
+            # on ne detruit que le bloc dans lequel on se trouve
+            bloc.destroy()
+        self._blocs_joueurs = []
+        
+        est_orga = self.app.utilisateur.est_organisateur()
+        abandons = poule.joueurs_abandonnes
+
+        for joueur in poule.joueurs:
+            suffixe = " [Abandon]" if joueur.numero_licence in abandons else ""
+            
+            bloc = ctk.CTkLabel(
+                self.zone_joueurs,
+                text=joueur.nom_complet + suffixe + "\n" + str(joueur.club) + " - " + str(joueur.classement),
+                corner_radius=6, fg_color=self.app.COULEUR_JOUEUR,
+                padx=8, pady=6, justify="left", anchor="w", wraplength=190
+            )
+            bloc.pack(pady=3, padx=8, fill="x")
+            
+            if est_orga:
+                bloc.bind("<Button-3>", lambda e, j = joueur: self.app.menu_deplacer(e, j))
+                bloc.bind("<Button-2>", lambda e, j = joueur: self.app.menu_deplacer(e, j))
+            self._blocs_joueurs.append(bloc)
