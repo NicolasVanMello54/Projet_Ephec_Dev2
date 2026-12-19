@@ -6,6 +6,13 @@ from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
 from libs.exceptions import AuthentificationError, PermissionRefuseeError, PaiementRequisError
 from libs.gestion_tables import GestionTables
+from cartes import CarteMatch, CartePoule
+
+ONGLET_JOUEURS = "1. Joueurs"
+ONGLET_POULES = "2. Poules"
+ONGLET_MATCHS = "3. Matchs & Scores"
+ONGLET_CLASSEMENT = "4. Classement"
+ONGLET_PHASE_FINALE = "5. Phase Finale"
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -34,7 +41,9 @@ class InterfaceTournoi(ctk.CTk):
 
         self.creer_ecran_connexion()
 
-        self.gestion_tables = GestionTables(range(1, 9))
+        # Une seule gestion des tables : celle du tournoi (avant, une 2e était créée ici sans être utilisée)
+        self.gestion_tables = self.tournoi.gestion_tables
+
 
     def _vider_fenetre(self):
         for widget in self.winfo_children():
@@ -129,14 +138,25 @@ class InterfaceTournoi(ctk.CTk):
         self.label_info_tableau = ctk.CTkLabel(barre_tableau, text="", text_color="gray75")
         self.label_info_tableau.pack(side="right", padx=12, pady=8)
 
-        onglets = ctk.CTkTabview(self)
-        onglets.pack(padx=20, pady=(0, 12), fill="both", expand=True)
+        # Les cartes sont gardées en mémoire et réutilisées (voir cartes.py)
+        self.cartes_poules = {}        # nom de poule
+        self.cartes_matchs = {}        # identifiant de match
+        self.cartes_visibles = []      # cartes de match affichées en ce moment
+        self.poule_affichee = {}       # nom de tableau -> nom de la poule affichée dans l'onglet Matchs
+        self.cases_finale = {}         # cadre de la phase finale, le tour et le match
+        self._phase_affichee = None
+        self._onglets_a_actualiser = set()
+        self._redimension_en_attente = None
 
-        onglet_1 = onglets.add("1. Joueurs")
-        onglet_2 = onglets.add("2. Poules")
-        onglet_3 = onglets.add("3. Matchs & Scores")
-        onglet_4 = onglets.add("4. Classement")
-        onglet_5 = onglets.add("5. Phase Finale")
+        # actualiser uniquement l'onglet visible quand l'utilisateur change d'onglet
+        self.onglets = ctk.CTkTabview(self, command=self._actualiser_onglet_visible)
+        self.onglets.pack(padx=20, pady=(0, 12), fill="both", expand=True)
+
+        onglet_1 = self.onglets.add(ONGLET_JOUEURS)
+        onglet_2 = self.onglets.add(ONGLET_POULES)
+        onglet_3 = self.onglets.add(ONGLET_MATCHS)
+        onglet_4 = self.onglets.add(ONGLET_CLASSEMENT)
+        onglet_5 = self.onglets.add(ONGLET_PHASE_FINALE)
 
         barre_1 = ctk.CTkFrame(onglet_1)
         barre_1.pack(fill="x", padx=10, pady=10)
@@ -187,12 +207,16 @@ class InterfaceTournoi(ctk.CTk):
         self.zone_poules.pack(fill="both", expand=True, padx=10, pady=10)
         self.cadres_poules = {}
         self.nb_colonnes = 0
+        self.label_aucune_poule = ctk.CTkLabel(self.zone_poules, text="", text_color="gray60")
         self._canvas_poules().bind("<Configure>", self._ajuster_colonnes, add="+")
 
         barre_3 = ctk.CTkFrame(onglet_3)
         barre_3.pack(fill="x", padx=10, pady=10)
-        ctk.CTkLabel(barre_3, text="Entrez les scores puis cliquez sur Enregistrer :").pack(side="left", padx=10, pady=10)
-        ctk.CTkButton(barre_3, text="Enregistrer les scores", command=self.sauvegarder_scores).pack(side="right", padx=10, pady=10)
+        ctk.CTkLabel(barre_3, text="Poule :").pack(side="left", padx=(10, 4), pady=10)
+        # Une seule poule affichée à la fois : 6 matchs au lieu de tous les matchs du tableau
+        self.choix_poule = ctk.CTkOptionMenu(barre_3, values=["-"], width=230, command=self._changer_poule_affichee)
+        self.choix_poule.pack(side="left", padx=4, pady=10)
+        ctk.CTkButton(barre_3, text="Enregistrer cette poule", command=self.sauvegarder_scores).pack(side="right", padx=10, pady=10)
 
         btn_test = ctk.CTkButton(barre_3, text="Scores aléatoires (Test)", fg_color="gray", command=self.remplir_scores_test)
         if not est_orga:
@@ -201,6 +225,7 @@ class InterfaceTournoi(ctk.CTk):
 
         self.zone_matchs = ctk.CTkScrollableFrame(onglet_3)
         self.zone_matchs.pack(fill="both", expand=True, padx=10, pady=10)
+        self.label_aucun_match = ctk.CTkLabel(self.zone_matchs, text="", text_color="gray60")
 
         barre_4 = ctk.CTkFrame(onglet_4)
         barre_4.pack(fill="x", padx=10, pady=10)
@@ -247,6 +272,32 @@ class InterfaceTournoi(ctk.CTk):
         self.rafraichir_vues()
 
     def rafraichir_vues(self):
+        """Après un changement de données : met à jour l'en-tête et la liste des joueurs,
+        puis seulement l'onglet affiché. Les autres onglets seront mis à jour quand on les ouvrira."""
+        self._afficher_joueurs()
+        self.marquer_a_actualiser(ONGLET_POULES, ONGLET_MATCHS, ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
+
+    def marquer_a_actualiser(self, *onglets):
+        """Note que ces onglets ne sont plus à jour, et met à jour tout de suite celui qui est affiché."""
+        self._onglets_a_actualiser.update(onglets)
+        self._actualiser_onglet_visible()
+
+    def _actualiser_onglet_visible(self):
+        onglet = self.onglets.get()
+        if onglet not in self._onglets_a_actualiser:
+            return
+        self._onglets_a_actualiser.discard(onglet)
+        if onglet == ONGLET_POULES:
+            self.dessiner_poules()
+        elif onglet == ONGLET_MATCHS:
+            self.afficher_matchs()
+        elif onglet == ONGLET_CLASSEMENT:
+            self.afficher_classement()
+        elif onglet == ONGLET_PHASE_FINALE:
+            self.afficher_phase_finale()
+            
+            
+    def _afficher_joueurs(self):
         tableau = self.tableau_actif()
         inscrits = tableau.recup_joueurs_inscrits()
         total_tournoi = len(self.tournoi.recup_tous_les_joueurs())
@@ -255,24 +306,22 @@ class InterfaceTournoi(ctk.CTk):
             text=f"{len(inscrits)} inscrit(s) dans {tableau.nom}  |  {total_tournoi} joueur(s) au total"
         )
 
-        self.zone_joueurs.delete("1.0", "end")
         if total_tournoi == 0:
-            self.zone_joueurs.insert("end", "Aucun joueur chargé. Cliquez sur « Charger les joueurs ».\n")
+            texte = "Aucun joueur chargé. Cliquez sur « Charger les joueurs ».\n"
         elif len(inscrits) == 0:
-            self.zone_joueurs.insert("end", f"Aucun joueur inscrit dans le tableau {tableau.nom}.\n")
+            texte = f"Aucun joueur inscrit dans le tableau {tableau.nom}.\n"
         else:
-            self.zone_joueurs.insert("end", f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) inscrit(s) :\n\n")
+            lignes = [f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) inscrit(s) :\n\n"]
             for j in inscrits:
-                ligne = (
+                lignes.append(
                     f"- {j.nom_complet} | Licence : {j.numero_de_licence} | Club : {j.club} "
                     f"| Classement : {j.classement} | Âge : {j.age} ans "
                     f"| Statut : {j.statut_financier} ({j.montant_inscription} €)\n")
-                self.zone_joueurs.insert("end", ligne)
+            texte = "".join(lignes)
 
-        self.dessiner_poules()
-        self.afficher_matchs()
-        self.afficher_classement()
-        self.afficher_phase_finale()
+        # Un seul insert au lieu d'un par joueur
+        self.zone_joueurs.delete("1.0", "end")
+        self.zone_joueurs.insert("end", texte)
 
     def choisir_fichier(self):
         nouveau = filedialog.askopenfilename(filetypes=[("Fichiers Excel", "*.xlsx")])
@@ -324,7 +373,8 @@ class InterfaceTournoi(ctk.CTk):
             self.tournoi.generer_poules(taille, nom_tableau=self.nom_tableau_actif)
             self.tirages_manuels[self.nom_tableau_actif] = {}
             self.rafraichir_vues()
-            messagebox.showinfo("Succès", f"Les poules du tableau {self.nom_tableau_actif} sont prêtes !")
+            messagebox.showinfo("Succès", f"Les poules du tableau {self.nom_tableau_actif} sont prêtes !"
+                                + self._texte_non_payes([self.tableau_actif()]))
 
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
@@ -340,12 +390,29 @@ class InterfaceTournoi(ctk.CTk):
             self.tournoi.generer_poules(taille)
             self.tirages_manuels = {}
             self.rafraichir_vues()
-            messagebox.showinfo("Succès", "Les poules de tous les tableaux éligibles sont prêtes !")
+            messagebox.showinfo("Succès", "Les poules de tous les tableaux éligibles sont prêtes !"
+                                + self._texte_non_payes(self.tournoi.tableaux))
 
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
+
+    @staticmethod
+    def _texte_non_payes(tableaux):
+        """Liste les joueurs laissés hors des poules parce qu'ils n'ont pas encore payé (EF-04)."""
+        non_payes = []
+        for tableau in tableaux:
+            for inscription in tableau.inscriptions:
+                if not inscription.est_paye():
+                    non_payes.append(f"- {inscription.joueur.nom_complet} ({tableau.nom})")
+        if len(non_payes) == 0:
+            return ""
+        texte = f"\n\n{len(non_payes)} joueur(s) non payé(s), pas placé(s) dans les poules :\n"
+        texte += "\n".join(non_payes[:10])
+        if len(non_payes) > 10:
+            texte += f"\n... et {len(non_payes) - 10} autre(s)."
+        return texte + "\nValidez leur paiement puis régénérez les poules pour les ajouter."
 
     def _canvas_poules(self):
         return self.zone_poules._parent_canvas
@@ -364,51 +431,50 @@ class InterfaceTournoi(ctk.CTk):
                        padx=8, pady=8, sticky="new")
 
     def _ajuster_colonnes(self, event=None):
+        # Pendant un redimensionnement, <Configure> arrive des dizaines de fois :
+        # on attend 150 ms sans nouveau redimensionnement avant de replacer les cartes.
+        if self._redimension_en_attente is not None:
+            self.after_cancel(self._redimension_en_attente)
+        self._redimension_en_attente = self.after(150, self._ajuster_colonnes_maintenant)
+
+    def _ajuster_colonnes_maintenant(self):
+        self._redimension_en_attente = None
         nb = self._calculer_colonnes()
         if nb != self.nb_colonnes and len(self.cadres_poules) > 0:
             self.nb_colonnes = nb
             self._placer_cartes()
 
     def dessiner_poules(self):
+        """Affiche les poules du tableau actif en réutilisant les cartes déjà créées."""
         self.fermer_menu()
         position = self._canvas_poules().yview()[0]
         tableau = self.tableau_actif()
 
-        for widget in self.zone_poules.winfo_children():
-            widget.destroy()
+        # 1. Supprimer seulement les cartes des poules qui n'existent plus (après une régénération)
+        noms_existants = {p.nom for t in self.tournoi.tableaux for p in t.poules}
+        for nom in list(self.cartes_poules):
+            if nom not in noms_existants:
+                self.cartes_poules.pop(nom).destroy()
+
+        # 2. Cacher les cartes affichées (celles d'un autre tableau restent en mémoire)
+        for carte in self.cartes_poules.values():
+            carte.grid_forget()
+        self.label_aucune_poule.grid_forget()
         self.cadres_poules = {}
 
         if len(tableau.poules) == 0:
-            ctk.CTkLabel(self.zone_poules, text=f"Aucune poule pour le tableau {tableau.nom}.",
-                         text_color="gray60").grid(row=0, column=0, padx=10, pady=20)
+            self.label_aucune_poule.configure(text=f"Aucune poule pour le tableau {tableau.nom}.")
+            self.label_aucune_poule.grid(row=0, column=0, padx=10, pady=20)
             return
-        est_orga = self.utilisateur.est_organisateur()
 
+        # 3. Créer les cartes manquantes, mettre à jour les autres
         for poule in tableau.poules:
-            cadre = ctk.CTkFrame(self.zone_poules, corner_radius=10, border_width=2,
-                                 fg_color=self.COULEUR_CARTE, border_color=self.COULEUR_CARTE)
-            self.cadres_poules[poule.nom] = cadre
-
-            ctk.CTkLabel(
-                cadre, text=poule.nom + "  (" + str(len(poule.joueurs)) + " joueurs)",
-                font=ctk.CTkFont(size=15, weight="bold")
-            ).pack(pady=(10, 6), padx=10)
-
-            for joueur in poule.joueurs:
-                suffixe = " [Abandon]" if joueur.numero_de_licence in poule.joueurs_abandonnes else ""
-                bloc = ctk.CTkLabel(
-                    cadre,
-                    text=joueur.nom_complet + suffixe + "\n" + str(joueur.club) + " - " + str(joueur.classement),
-                    corner_radius=6, fg_color=self.COULEUR_JOUEUR,
-                    padx=8, pady=6, justify="left", anchor="w", wraplength=190
-                )
-                bloc.pack(pady=3, padx=8, fill="x")
-
-                if est_orga:
-                    bloc.bind("<Button-3>", lambda e, j=joueur: self.menu_deplacer(e, j))
-                    bloc.bind("<Button-2>", lambda e, j=joueur: self.menu_deplacer(e, j))
-
-            ctk.CTkFrame(cadre, height=6, fg_color="transparent").pack()
+            carte = self.cartes_poules.get(poule.nom)
+            if carte is None:
+                carte = CartePoule(self.zone_poules, self)
+                self.cartes_poules[poule.nom] = carte
+            carte.actualiser(poule)
+            self.cadres_poules[poule.nom] = carte
 
         self.nb_colonnes = self._calculer_colonnes()
         self._placer_cartes()
@@ -491,127 +557,88 @@ class InterfaceTournoi(ctk.CTk):
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
-    def afficher_matchs(self):
-        for widget in self.zone_matchs.winfo_children():
-            widget.destroy()
-        self.cases_scores = []
+    def _changer_poule_affichee(self, nom_poule):
+        self.poule_affichee[self.nom_tableau_actif] = nom_poule
+        self.afficher_matchs()
 
+    def afficher_matchs(self):
+        """Affiche les matchs de la poule choisie en réutilisant les cartes déjà créées."""
         tableau = self.tableau_actif()
-        matchs = tableau.recup_tous_les_matchs(inclure_phase_finale=False)
-        if len(matchs) == 0:
-            ctk.CTkLabel(self.zone_matchs, text=f"Aucun match généré pour {tableau.nom}.", text_color="gray60").pack(pady=20)
+
+        # 1. Supprimer seulement les cartes des matchs qui n'existent plus (poules régénérées, joueur déplacé)
+        ids_existants = {match.identifiant for match in self.tournoi.recup_tous_les_matchs()}
+        for identifiant in list(self.cartes_matchs):
+            if identifiant not in ids_existants:
+                self.cartes_matchs.pop(identifiant).destroy()
+
+        # 2. Cacher les cartes affichées
+        for carte in self.cartes_visibles:
+            carte.pack_forget()
+        self.cartes_visibles = []
+        self.cases_scores = []
+        self.label_aucun_match.pack_forget()
+
+        noms_poules = [poule.nom for poule in tableau.poules]
+        if len(noms_poules) == 0:
+            self.choix_poule.configure(values=["-"])
+            self.choix_poule.set("-")
+            self.label_aucun_match.configure(text=f"Aucun match généré pour {tableau.nom}.")
+            self.label_aucun_match.pack(pady=20)
             return
 
-        est_orga = self.utilisateur.est_organisateur()
+        nom_poule = self.poule_affichee.get(tableau.nom)
+        if nom_poule not in noms_poules:
+            nom_poule = noms_poules[0]
+            self.poule_affichee[tableau.nom] = nom_poule
+        self.choix_poule.configure(values=noms_poules)
+        self.choix_poule.set(nom_poule)
 
-        for match in matchs:
-            carte = ctk.CTkFrame(self.zone_matchs)
+        # 3. Afficher les matchs de cette poule : création si nouvelle carte, sinon simple mise à jour
+        for match in tableau.recup_poule(nom_poule).matchs:
+            carte = self.cartes_matchs.get(match.identifiant)
+            if carte is None:
+                carte = CarteMatch(self.zone_matchs, self, match)
+                self.cartes_matchs[match.identifiant] = carte
+            else:
+                carte.actualiser()
             carte.pack(fill="x", pady=6, padx=5)
+            self.cartes_visibles.append(carte)
 
-            ligne_haut = ctk.CTkFrame(carte, fg_color="transparent")
-            ligne_haut.pack(fill="x", padx=8, pady=(6, 2))
+        # Gardé pour compatibilité : (match, cases des sets) des matchs affichés
+        self.cases_scores = [(carte.match, carte.champs_sets) for carte in self.cartes_visibles]
 
-            score_global = f"{match.score1} - {match.score2}" if match.est_termine and not match.est_annule else "vs"
-            ctk.CTkLabel(ligne_haut, text=f"[{match.poule}]", anchor="w").pack(side="left")
-
-            label_match = ctk.CTkLabel(
-                ligne_haut,
-                text=f"{match.joueur1.nom_complet}   {score_global}   {match.joueur2.nom_complet}",
-                font=ctk.CTkFont(weight="bold")
-            )
-            label_match.pack(side="left", padx=10)
-
-            case_table = ctk.CTkEntry(ligne_haut, width=45, justify="center", placeholder_text="T°")
-            case_table.pack(side="left", padx=(10, 4))
-
-            ctk.CTkButton(
-                ligne_haut,
-                text="Table",
-                width=60,
-                command=lambda m=match, entry=case_table: self.assigner_table_match(m, entry)
-            ).pack(side="left", padx=4)
-
-            verrouille = match.est_annule or (match.est_termine and not est_orga)
-            label_statut = ctk.CTkLabel(
-                ligne_haut,
-                text=match.statut,
-                text_color="gray"
-            )
-            label_statut.pack(side="right", padx=8)
-
-            ligne_sets = ctk.CTkFrame(carte, fg_color="transparent")
-            ligne_sets.pack(fill="x", padx=8, pady=(2, 8))
-
-            champs_sets = []
-            for i in range(5):
-                ctk.CTkLabel(ligne_sets, text=f"S{i + 1}:").pack(side="left", padx=(8, 2))
-
-                case_1 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
-                case_2 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
-
-                if i < len(match.sets):
-                    case_1.insert(0, str(match.sets[i].point1))
-                    case_2.insert(0, str(match.sets[i].point2))
-
-                if verrouille:
-                    case_1.configure(state="disabled")
-                    case_2.configure(state="disabled")
-
-                case_1.pack(side="left", padx=2)
-                ctk.CTkLabel(ligne_sets, text="-").pack(side="left")
-                case_2.pack(side="left", padx=2)
-
-                champs_sets.append((case_1, case_2))
-
-            btn_valider = ctk.CTkButton(ligne_sets, text="Valider", width=70)
-            btn_valider.configure(
-                command=lambda m=match, c=champs_sets, lm=label_match, ls=label_statut, b=btn_valider:
-                    self.sauvegarder_un_match(m, c, lm, ls, b)
-            )
-            if verrouille:
-                btn_valider.configure(state="disabled")
-            btn_valider.pack(side="right", padx=6)
-
-            if est_orga and not match.est_termine and not match.est_annule:
-                ctk.CTkButton(
-                    ligne_sets, text="Forfait J2", width=75, fg_color="#c0392b",
-                    command=lambda m=match: self.declarer_forfait_match(m, m.joueur2)
-                ).pack(side="right", padx=3)
-                ctk.CTkButton(
-                    ligne_sets, text="Forfait J1", width=75, fg_color="#c0392b",
-                    command=lambda m=match: self.declarer_forfait_match(m, m.joueur1)
-                ).pack(side="right", padx=3)
-
-            self.cases_scores.append((match, champs_sets))
-
-    def declarer_forfait_match(self, match, joueur_absent):
+    def declarer_forfait_match(self, carte, joueur_absent):
         try:
-            match.enregistrer_forfait(joueur_absent, self.utilisateur)
-            self.afficher_matchs()
-            self.afficher_classement()
+            carte.match.enregistrer_forfait(joueur_absent, self.utilisateur)
+            carte.actualiser()
+            self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
-    def assigner_table_match(self, match, entry_table):
-        texte = entry_table.get().strip()
+    def assigner_table_match(self, carte):
+        texte = carte.case_table.get().strip()
         try:
             numero = int(texte)
-            self.tournoi.gestion_tables.attribuer_match(numero, match, self.utilisateur)
+            self.tournoi.gestion_tables.attribuer_match(numero, carte.match, self.utilisateur)
+            carte.actualiser()
             messagebox.showinfo("Table assignée", f"Match placé sur la table {numero}.")
         except PaiementRequisError as erreur:
             messagebox.showwarning("Accès table bloqué", str(erreur))
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
-
-
+            
+            
     def _lire_sets(self, champs_sets):
+        # lit les cases d'un match et renvoie une liste de tuples [(p1, p2), ...]
         sets_saisis = []
         for i, (case_1, case_2) in enumerate(champs_sets, start=1):
             t1 = case_1.get().strip()
             t2 = case_2.get().strip()
 
+            # si les deux cases sont vides, le set n'a juste pas ete joue
             if t1 == "" and t2 == "":
                 continue
+
             if t1 == "" or t2 == "":
                 raise ValueError(f"Le set {i} est incomplet.")
 
@@ -625,27 +652,17 @@ class InterfaceTournoi(ctk.CTk):
 
         return sets_saisis
 
-    def sauvegarder_un_match(self, match, champs_sets, label_match, label_statut, btn_valider):
+    def sauvegarder_un_match(self, carte):
+        match = carte.match
         try:
-            sets_saisis = self._lire_sets(champs_sets)
+            sets_saisis = carte.lire_sets()
             if len(sets_saisis) == 0:
                 messagebox.showwarning("Attention", "Entrez au moins 3 sets pour ce match.")
                 return
 
             match.definir_score(sets_saisis, self.utilisateur)
-
-            label_match.configure(
-                text=f"{match.joueur1.nom_complet}   {match.score1} - {match.score2}   {match.joueur2.nom_complet}"
-            )
-            label_statut.configure(text=match.statut)
-
-            if not self.utilisateur.est_organisateur():
-                for case_1, case_2 in champs_sets:
-                    case_1.configure(state="disabled")
-                    case_2.configure(state="disabled")
-                btn_valider.configure(state="disabled")
-
-            self.afficher_classement()
+            carte.actualiser()
+            self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
 
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror(
@@ -654,71 +671,63 @@ class InterfaceTournoi(ctk.CTk):
             )
 
     def remplir_scores_test(self):
-        if len(self.cases_scores) == 0:
+        if len(self.cartes_visibles) == 0:
             messagebox.showwarning("Attention", "Générez d'abord les poules dans l'onglet 2.")
             return
 
-        est_orga = self.utilisateur.est_organisateur()
-        for match, champs_sets in self.cases_scores:
-            if match.est_annule or (match.est_termine and not est_orga):
+        for carte in self.cartes_visibles:
+            if not carte.est_modifiable():
                 continue
 
-            for case_1, case_2 in champs_sets:
-                case_1.delete(0, "end")
-                case_2.delete(0, "end")
-
+            sets = []
             s1, s2 = 0, 0
-            index_set = 0
             while s1 < 3 and s2 < 3:
                 perdant = random.randint(0, 9)
                 if random.choice([True, False]):
-                    p1, p2 = 11, perdant
+                    sets.append((11, perdant))
                     s1 += 1
                 else:
-                    p1, p2 = perdant, 11
+                    sets.append((perdant, 11))
                     s2 += 1
-
-                case_1, case_2 = champs_sets[index_set]
-                case_1.insert(0, str(p1))
-                case_2.insert(0, str(p2))
-                index_set += 1
+            carte.ecrire_sets(sets)
 
     def sauvegarder_scores(self):
-        if len(self.cases_scores) == 0:
+        """Enregistre tous les matchs de la poule affichée."""
+        if len(self.cartes_visibles) == 0:
             messagebox.showwarning("Attention", "Générez d'abord les poules.")
             return
 
         nb_enregistres = 0
-        est_orga = self.utilisateur.est_organisateur()
-        match_actuel = None
+        carte_actuelle = None
 
         try:
-            for match, champs_sets in self.cases_scores:
-                match_actuel = match
-                if match.est_annule or (match.est_termine and not est_orga):
+            for carte in self.cartes_visibles:
+                carte_actuelle = carte
+                if not carte.est_modifiable():
                     continue
 
-                sets_saisis = self._lire_sets(champs_sets)
+                sets_saisis = carte.lire_sets()
                 if len(sets_saisis) == 0:
                     continue
 
-                match.definir_score(sets_saisis, self.utilisateur)
+                carte.match.definir_score(sets_saisis, self.utilisateur)
+                carte.actualiser()
                 nb_enregistres += 1
 
             if nb_enregistres == 0:
                 messagebox.showinfo("Info", "Aucun score à enregistrer.")
                 return
 
-            self.afficher_matchs()
-            self.afficher_classement()
+            self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
             messagebox.showinfo("Succès", f"{nb_enregistres} match(s) enregistré(s) !")
 
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
         except ValueError as erreur:
             if nb_enregistres > 0:
-                self.afficher_classement()
-            nom_match = f"{match_actuel.joueur1.nom_complet} vs {match_actuel.joueur2.nom_complet}"
+                self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
+            match = carte_actuelle.match
+            nom_match = f"{match.joueur1.nom_complet} vs {match.joueur2.nom_complet}"
             messagebox.showerror("Erreur de saisie", f"{nom_match} :\n{erreur}")
 
     def afficher_classement(self):
@@ -793,35 +802,27 @@ class InterfaceTournoi(ctk.CTk):
     def generer_phase_finale(self):
         try:
             self.tournoi.generer_phase_finale(self.nom_tableau_actif, self._tirages_du_tableau_actif())
-            self.afficher_phase_finale()
+            self.marquer_a_actualiser(ONGLET_PHASE_FINALE)
             messagebox.showinfo("Succès", f"La phase finale du tableau {self.nom_tableau_actif} a été générée !")
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
-    def afficher_phase_finale(self):
+    def _construire_squelette_phase_finale(self, phase):
+        """Crée les titres des tours et un cadre vide par case. Appelé seulement quand l'arbre change."""
         for widget in self.zone_phase_finale.winfo_children():
             widget.destroy()
+        self.cases_finale = {}
+        self._phase_affichee = phase
 
-        tableau = self.tableau_actif()
-        phase = tableau.phase_finale
         if phase is None:
-            self.label_champion.configure(text="")
             ctk.CTkLabel(
                 self.zone_phase_finale,
-                text=f"Terminez les matchs de poule de {tableau.nom} puis générez sa phase finale.",
+                text=f"Terminez les matchs de poule de {self.nom_tableau_actif} puis générez sa phase finale.",
                 text_color="gray60"
             ).pack(pady=20)
             return
-
-        champion = phase.get_vainqueur_tournoi()
-        if champion is not None:
-            self.label_champion.configure(text=f"Vainqueur ({tableau.nom}) : {champion.nom_complet}")
-        else:
-            self.label_champion.configure(text="")
-
-        est_orga = self.utilisateur.est_organisateur()
 
         for index_tour, tour in enumerate(phase.tours):
             ctk.CTkLabel(
@@ -830,78 +831,68 @@ class InterfaceTournoi(ctk.CTk):
                 font=ctk.CTkFont(size=16, weight="bold")
             ).pack(anchor="w", padx=10, pady=(15, 5))
 
-            for index_match, case_match in enumerate(tour):
-                carte = ctk.CTkFrame(self.zone_phase_finale)
-                carte.pack(fill="x", pady=5, padx=10)
+            for index_match in range(len(tour)):
+                cadre = ctk.CTkFrame(self.zone_phase_finale, fg_color="transparent")
+                cadre.pack(fill="x", pady=5, padx=10)
+                self.cases_finale[(index_tour, index_match)] = {"cadre": cadre, "etat": None, "carte": None}
 
-                if case_match.est_bye:
-                    ctk.CTkLabel(
-                        carte,
-                        text=f"{case_match.joueur1.nom_complet}   —   BYE (Qualifié d'office)",
-                        text_color="#4ea8de",
-                        font=ctk.CTkFont(weight="bold")
-                    ).pack(anchor="w", padx=12, pady=10)
-                    continue
+    def afficher_phase_finale(self):
+        """Met à jour l'arbre : une case n'est recréée que si elle change de nature
+        (en attente -> match connu) ; sinon sa carte est simplement actualisée."""
+        phase = self.tableau_actif().phase_finale
+        if phase is not self._phase_affichee:
+            self._construire_squelette_phase_finale(phase)
+        if phase is None:
+            self.label_champion.configure(text="")
+            return
 
-                if case_match.match is None:
-                    ctk.CTkLabel(
-                        carte,
-                        text=str(case_match),
-                        text_color="gray60"
-                    ).pack(anchor="w", padx=12, pady=10)
-                    continue
+        champion = phase.get_vainqueur_tournoi()
+        if champion is not None:
+            self.label_champion.configure(text=f"Vainqueur ({self.nom_tableau_actif}) : {champion.nom_complet}")
+        else:
+            self.label_champion.configure(text="")
 
-                match = case_match.match
-                verrouille = match.est_termine and not est_orga
+        for (index_tour, index_match), case in self.cases_finale.items():
+            case_match = phase.tours[index_tour][index_match]
+            if case_match.est_bye:
+                etat = "bye"
+            elif case_match.match is None:
+                etat = "attente:" + str(case_match)
+            else:
+                etat = id(case_match.match)
 
-                ligne_haut = ctk.CTkFrame(carte, fg_color="transparent")
-                ligne_haut.pack(fill="x", padx=8, pady=(6, 2))
+            if etat == case["etat"]:
+                if case["carte"] is not None:
+                    case["carte"].actualiser()
+                continue
 
-                score_global = f"{match.score1} - {match.score2}" if match.est_termine else "vs"
+            for widget in case["cadre"].winfo_children():
+                widget.destroy()
+            case["etat"] = etat
+            case["carte"] = None
+
+            if case_match.est_bye:
+                carte = ctk.CTkFrame(case["cadre"])
+                carte.pack(fill="x")
                 ctk.CTkLabel(
-                    ligne_haut,
-                    text=f"{match.joueur1.nom_complet}   {score_global}   {match.joueur2.nom_complet}",
-                    font=ctk.CTkFont(weight="bold")
-                ).pack(side="left", padx=6)
-
-                ctk.CTkLabel(ligne_haut, text=match.statut, text_color="gray").pack(side="right", padx=8)
-
-                ligne_sets = ctk.CTkFrame(carte, fg_color="transparent")
-                ligne_sets.pack(fill="x", padx=8, pady=(2, 8))
-
-                champs_sets = []
-                for i in range(5):
-                    ctk.CTkLabel(ligne_sets, text=f"S{i + 1}:").pack(side="left", padx=(8, 2))
-                    case_1 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
-                    case_2 = ctk.CTkEntry(ligne_sets, width=38, justify="center")
-
-                    if i < len(match.sets):
-                        case_1.insert(0, str(match.sets[i].point1))
-                        case_2.insert(0, str(match.sets[i].point2))
-
-                    if verrouille:
-                        case_1.configure(state="disabled")
-                        case_2.configure(state="disabled")
-
-                    case_1.pack(side="left", padx=2)
-                    ctk.CTkLabel(ligne_sets, text="-").pack(side="left")
-                    case_2.pack(side="left", padx=2)
-                    champs_sets.append((case_1, case_2))
-
-                btn_valider = ctk.CTkButton(
-                    ligne_sets,
-                    text="Valider",
-                    width=70,
-                    command=lambda it=index_tour, im=index_match, c=champs_sets:
-                        self.sauvegarder_match_phase_finale(it, im, c)
+                    carte, text=f"{case_match.joueur1.nom_complet}   —   BYE (Qualifié d'office)",
+                    text_color="#4ea8de", font=ctk.CTkFont(weight="bold")
+                ).pack(anchor="w", padx=12, pady=10)
+            elif case_match.match is None:
+                carte = ctk.CTkFrame(case["cadre"])
+                carte.pack(fill="x")
+                ctk.CTkLabel(carte, text=str(case_match), text_color="gray60").pack(anchor="w", padx=12, pady=10)
+            else:
+                carte = CarteMatch(
+                    case["cadre"], self, case_match.match, avec_table=False,
+                    on_valider=lambda c, it=index_tour, im=index_match: self.sauvegarder_match_phase_finale(it, im, c)
                 )
-                if verrouille:
-                    btn_valider.configure(state="disabled")
-                btn_valider.pack(side="right", padx=8)
+                carte.pack(fill="x")
+                case["carte"] = carte
 
-    def sauvegarder_match_phase_finale(self, index_tour, index_match, champs_sets):
+    def sauvegarder_match_phase_finale(self, index_tour, index_match, carte):
         try:
-            sets_saisis = self._lire_sets(champs_sets)
+            sets_saisis = carte.lire_sets()
             if len(sets_saisis) == 0:
                 messagebox.showwarning("Attention", "Entrez au moins 3 sets pour ce match.")
                 return
