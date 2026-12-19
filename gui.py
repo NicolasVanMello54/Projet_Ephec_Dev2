@@ -312,6 +312,7 @@ class InterfaceTournoi(ctk.CTk):
             
             
     def _afficher_joueurs(self):
+        "liste des joueurs triée par nom et recherche par nom, prénom ou numéro de licence"
         tableau = self.tableau_actif()
         inscrits = tableau.recup_joueurs_inscrits()
         total_tournoi = len(self.tournoi.recup_tous_les_joueurs())
@@ -320,24 +321,65 @@ class InterfaceTournoi(ctk.CTk):
             text=f"{len(inscrits)} inscrit(s) dans {tableau.nom}  |  {total_tournoi} joueur(s) au total"
         )
 
+        # Tri par ordre alphabétique : nom, puis prénom
+        inscrits = sorted(inscrits, key=lambda joueur: (joueur.nom.lower(), joueur.prenom.lower()))
+
+        # Recherche : on garde les joueurs dont le nom, le prénom ou la licence contient le texte tapé
+        recherche = self.champ_recherche.get().strip().lower()
+        if recherche != "":
+            inscrits = [j for j in inscrits if self._correspond_a_recherche(j, recherche)]
+
         if total_tournoi == 0:
             texte = "Aucun joueur chargé. Cliquez sur « Charger les joueurs ».\n"
+        elif recherche != "" and len(inscrits) == 0:
+            texte = f"Aucun joueur ne correspond à « {recherche} » dans le tableau {tableau.nom}.\n"
         elif len(inscrits) == 0:
             texte = f"Aucun joueur inscrit dans le tableau {tableau.nom}.\n"
         else:
-            lignes = [f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) inscrit(s) :\n\n"]
+            if recherche != "":
+                titre = f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) trouvé(s) pour « {recherche} » :\n\n"
+            else:
+                titre = f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) inscrit(s) :\n\n"
+            lignes = [titre]
             for j in inscrits:
                 lignes.append(
-                    f"- {j.nom_complet} | Licence : {j.numero_de_licence} | Club : {j.club} "
+                    f"- {j.nom} {j.prenom} | Licence : {j.numero_de_licence} | Club : {j.club} "
                     f"| Classement : {j.classement} | Âge : {j.age} ans "
                     f"| Statut : {j.statut_financier} ({j.montant_inscription} €)\n")
             texte = "".join(lignes)
 
-        # Un seul insert au lieu d'un par joueur
+        # Un seul insert au lieu d'un par joueur.
+        # La zone est en lecture seule : on la déverrouille juste le temps d'écrire, puis on la reverrouille.
         self.zone_joueurs.configure(state="normal")
         self.zone_joueurs.delete("1.0", "end")
         self.zone_joueurs.insert("end", texte)
         self.zone_joueurs.configure(state="disabled")
+
+    @staticmethod
+    def _correspond_a_recherche(joueur, recherche):
+        """Vrai si le texte cherché est dans le nom, le prénom, « prénom nom », « nom prénom » ou la licence."""
+        textes = (
+            joueur.nom.lower(),
+            joueur.prenom.lower(),
+            joueur.nom_complet.lower(),
+            f"{joueur.nom} {joueur.prenom}".lower(),
+            str(joueur.numero_de_licence),
+        )
+        return any(recherche in texte for texte in textes)
+
+    def _recherche_modifiee(self, event=None):
+        # On attend 200 ms après la dernière touche avant de filtrer la liste
+        if self._recherche_en_attente is not None:
+            self.after_cancel(self._recherche_en_attente)
+        self._recherche_en_attente = self.after(200, self._lancer_recherche)
+
+    def _lancer_recherche(self):
+        self._recherche_en_attente = None
+        self._afficher_joueurs()
+
+    def effacer_recherche(self):
+        self.champ_recherche.delete(0, "end")
+        self._afficher_joueurs()
 
     def choisir_fichier(self):
         nouveau = filedialog.askopenfilename(filetypes=[("Fichiers Excel", "*.xlsx")])
