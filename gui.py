@@ -1,4 +1,5 @@
 import random
+
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from libs.tournoi import Tournoi
@@ -177,9 +178,21 @@ class InterfaceTournoi(ctk.CTk):
         ).pack(side="left", padx=10, pady=8)
 
 
+        barre_recherche = ctk.CTkFrame(onglet_1)
+        barre_recherche.pack(fill="x", padx=10, pady=(0, 10))
+        ctk.CTkLabel(barre_recherche, text="Rechercher :").pack(side="left", padx=10, pady=8)
+        self.champ_recherche = ctk.CTkEntry(barre_recherche, width=260,
+                                            placeholder_text="Nom, prénom ou n° de licence")
+        self.champ_recherche.pack(side="left", padx=5, pady=8)
+        # La liste se filtre pendant qu'on tape (petite attente pour ne pas tout réécrire à chaque touche)
+        self.champ_recherche.bind("<KeyRelease>", self._recherche_modifiee)
+        ctk.CTkButton(barre_recherche, text="Effacer", width=80, fg_color="gray",
+                      command=self.effacer_recherche).pack(side="left", padx=10, pady=8)
+        self._recherche_en_attente = None
+
         self.zone_joueurs = ctk.CTkTextbox(onglet_1, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
-        self.zone_joueurs.configure(state="disabled") 
+        self.zone_joueurs.configure(state="disabled")   # lecture seule : on peut voir et copier, pas modifier 
 
         barre_2 = ctk.CTkFrame(onglet_2)
         barre_2.pack(fill="x", padx=10, pady=10)
