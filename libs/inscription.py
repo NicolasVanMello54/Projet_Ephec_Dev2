@@ -38,8 +38,12 @@ class Inscription:
             raise ValueError("Cette inscription est déjà marquée comme abandonnée.")
         self.__abandon = True
 
+    def est_paye(self):
+        return self.__joueur.statut_financier == "Payé"
+
     def est_valide_pour_jouer(self):
-        return not self.__abandon and self.__joueur.present
+        # Un joueur ne va dans les poules que s'il est présent, n'a pas abandonné et a payé
+        return not self.__abandon and self.__joueur.present and self.est_paye()
 
     def __str__(self):
         statut = "Abandon" if self.__abandon else "Inscrit"
