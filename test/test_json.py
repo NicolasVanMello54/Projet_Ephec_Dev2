@@ -20,6 +20,15 @@ class TestGestionJson(unittest.TestCase):
         
     def test_fichier_absent_renvoie_valeur_par_defaut(self):
         self.assertEqual(GestionJson.lire_json(self.chemin, defaut={}), {})
+        
+    def test_ecriture_puis_relecture(self):
+        donnees = {"joueur": "Ange Donald", "licence": "66959", "sets": [[11,7], [9,11]]}
+        
+        GestionJson.ecrire_json(self.chemin, donnees)
+        
+        self.assertEqual(GestionJson.lire_json(self.chemin), donnees)
+        # remplacement du fichier temporaire
+        self.assertFalse(os.path.exists(self.chemin + "temp"))
 
 if __name__ == "__main__":
     unittest.main()        
