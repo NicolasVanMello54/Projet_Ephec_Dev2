@@ -29,6 +29,12 @@ class TestGestionJson(unittest.TestCase):
         self.assertEqual(GestionJson.lire_json(self.chemin), donnees)
         # remplacement du fichier temporaire
         self.assertFalse(os.path.exists(self.chemin + "temp"))
+        
+        
+    def test_accents_lisibles_dans_le_fichier(self):
+        GestionJson.ecrire_json(self.chemin, {"tableau": "Débutants"})
+        with open(self.chemin, "r", encoding="utf-8") as fichier:
+            self.assertIn("Débutants", fichier.read())
 
 if __name__ == "__main__":
     unittest.main()        
