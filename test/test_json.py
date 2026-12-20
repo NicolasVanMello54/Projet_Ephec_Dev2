@@ -35,6 +35,15 @@ class TestGestionJson(unittest.TestCase):
         GestionJson.ecrire_json(self.chemin, {"tableau": "Débutants"})
         with open(self.chemin, "r", encoding="utf-8") as fichier:
             self.assertIn("Débutants", fichier.read())
+            
+            
+    def test_mauvais_fichier_leve_erreur(self):
+        os.makedirs(os.path.dirname(self.chemin), exist_ok=True)
+        with open(self.chemin, "w", encoding="utf-8") as fichier:
+            fichier.write("{ Ceci n'est pas du json ou est un json corrumpu }")
+            
+        with self.assertRaises(ValueError):
+            GestionJson.lire_json(self.chemin)
 
 if __name__ == "__main__":
     unittest.main()        
