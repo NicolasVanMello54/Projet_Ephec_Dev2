@@ -13,7 +13,13 @@ class TestGestionJson(unittest.TestCase):
         self.dossier_temp = tempfile.TemporaryDirectory()
         self.chemin = os.path.join(self.dossier_temp.name, "donnees", "test.json")
         
-   
+    # supprime le dossier temporaire qu'a créé le test lors de son execution
+    def suppression_dossier_temporaire_apres_tous_les_tests(self):
+        self.dossier_temp.cleanup()
+        
+        
+    def test_fichier_absent_renvoie_valeur_par_defaut(self):
+        self.assertEqual(GestionJson.lire_json(self.chemin, defaut={}), {})
 
 if __name__ == "__main__":
     unittest.main()        
