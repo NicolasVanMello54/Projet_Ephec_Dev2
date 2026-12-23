@@ -32,9 +32,10 @@ class InterfaceTournoi(ctk.CTk):
         self.minsize(850, 600)
 
         self.fichier_joueurs = "data/joueurs.xlsx"
+        self.fichier_sauvegarde = "data/tournoi.json"
         self.auth = GestionAuth()
         self.utilisateur = None
-        self.tournoi = Tournoi()
+        self.tournoi = Tournoi.charger(self.fichier_sauvegarde)
         self.nom_tableau_actif = self.tournoi.noms_tableaux[0]
         self.cases_scores = []
         self.tirages_manuels = {}
@@ -45,6 +46,9 @@ class InterfaceTournoi(ctk.CTk):
         # Une seule gestion des tables : celle du tournoi (avant, une 2e était créée ici sans être utilisée)
         self.gestion_tables = self.tournoi.gestion_tables
 
+    def sauvegarder_donnees(self):
+        # Ecrit l'etat actuel du tournoi dans data/tournoi.json
+        self.tournoi.sauvegarder(self.fichier_sauvegarde)
 
     def _vider_fenetre(self):
         for widget in self.winfo_children():
@@ -177,7 +181,6 @@ class InterfaceTournoi(ctk.CTk):
             command=self.valider_paiement_joueur
         ).pack(side="left", padx=10, pady=8)
 
-
         barre_recherche = ctk.CTkFrame(onglet_1)
         barre_recherche.pack(fill="x", padx=10, pady=(0, 10))
         ctk.CTkLabel(barre_recherche, text="Rechercher :").pack(side="left", padx=10, pady=8)
@@ -192,7 +195,7 @@ class InterfaceTournoi(ctk.CTk):
 
         self.zone_joueurs = ctk.CTkTextbox(onglet_1, font=ctk.CTkFont(family="Consolas", size=13))
         self.zone_joueurs.pack(fill="both", expand=True, padx=10, pady=10)
-        self.zone_joueurs.configure(state="disabled")   # lecture seule : on peut voir et copier, pas modifier 
+        self.zone_joueurs.configure(state="disabled")   # lecture seule : on peut voir et copier, pas modifier
 
         barre_2 = ctk.CTkFrame(onglet_2)
         barre_2.pack(fill="x", padx=10, pady=10)
@@ -309,8 +312,7 @@ class InterfaceTournoi(ctk.CTk):
             self.afficher_classement()
         elif onglet == ONGLET_PHASE_FINALE:
             self.afficher_phase_finale()
-            
-            
+
     def _afficher_joueurs(self):
         "liste des joueurs triée par nom et recherche par nom, prénom ou numéro de licence"
         tableau = self.tableau_actif()
@@ -393,6 +395,7 @@ class InterfaceTournoi(ctk.CTk):
             joueurs_dico = GestionExcel.lire_joueurs(self.fichier_joueurs)
             self.tournoi.ajouter_joueurs(joueurs_dico)
             self.tirages_manuels = {}
+            self.sauvegarder_donnees()
             self.rafraichir_vues()
 
             if len(self.tournoi.erreurs_import) > 0:
@@ -413,6 +416,7 @@ class InterfaceTournoi(ctk.CTk):
             joueur = self.tournoi.recup_joueur_licence(licence)
             joueur.valider_paiement()
             self.champ_licence_paiement.delete(0, "end")
+            self.sauvegarder_donnees()
             self.rafraichir_vues()
             messagebox.showinfo(
                 "Paiement validé",
@@ -420,7 +424,6 @@ class InterfaceTournoi(ctk.CTk):
             )
         except Exception as erreur:
             messagebox.showerror("Erreur", str(erreur))
-
 
     def generer_poules(self):
         try:
@@ -430,6 +433,7 @@ class InterfaceTournoi(ctk.CTk):
             taille = int(self.champ_taille.get())
             self.tournoi.generer_poules(taille, nom_tableau=self.nom_tableau_actif)
             self.tirages_manuels[self.nom_tableau_actif] = {}
+            self.sauvegarder_donnees()
             self.rafraichir_vues()
             messagebox.showinfo("Succès", f"Les poules du tableau {self.nom_tableau_actif} sont prêtes !"
                                 + self._texte_non_payes([self.tableau_actif()]))
@@ -447,6 +451,7 @@ class InterfaceTournoi(ctk.CTk):
             taille = int(self.champ_taille.get())
             self.tournoi.generer_poules(taille)
             self.tirages_manuels = {}
+            self.sauvegarder_donnees()
             self.rafraichir_vues()
             messagebox.showinfo("Succès", "Les poules de tous les tableaux éligibles sont prêtes !"
                                 + self._texte_non_payes(self.tournoi.tableaux))
@@ -595,6 +600,7 @@ class InterfaceTournoi(ctk.CTk):
         self.fermer_menu()
         try:
             poule.declarer_abandon(joueur, self.utilisateur)
+            self.sauvegarder_donnees()
             self.rafraichir_vues()
             messagebox.showinfo("Abandon", f"Abandon enregistré pour {joueur.nom_complet} dans {poule.nom}.")
         except (PermissionRefuseeError, ValueError) as erreur:
@@ -609,6 +615,7 @@ class InterfaceTournoi(ctk.CTk):
         try:
             self.tournoi.deplacer_joueur(joueur, nom_poule_cible, nom_tableau=self.nom_tableau_actif)
             self.tirages_manuels[self.nom_tableau_actif] = {}
+            self.sauvegarder_donnees()
             self.rafraichir_vues()
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
@@ -618,7 +625,7 @@ class InterfaceTournoi(ctk.CTk):
     def _changer_poule_affichee(self, nom_poule):
         self.poule_affichee[self.nom_tableau_actif] = nom_poule
         self.afficher_matchs()
-        
+
     def afficher_matchs(self):
         """Affiche les matchs de la poule choisie. Les cartes de match sont créées une seule fois,
         puis réutilisées : changer de poule ou de tableau ne fait que changer leur contenu."""
@@ -663,10 +670,10 @@ class InterfaceTournoi(ctk.CTk):
         # Gardé pour compatibilité : (match, cases des sets) des matchs affichés
         self.cases_scores = [(carte.match, carte.champs_sets) for carte in self.cartes_visibles]
 
-
     def declarer_forfait_match(self, carte, joueur_absent):
         try:
             carte.match.enregistrer_forfait(joueur_absent, self.utilisateur)
+            self.sauvegarder_donnees()
             carte.actualiser()
             self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
         except (PermissionRefuseeError, ValueError) as erreur:
@@ -677,14 +684,14 @@ class InterfaceTournoi(ctk.CTk):
         try:
             numero = int(texte)
             self.tournoi.gestion_tables.attribuer_match(numero, carte.match, self.utilisateur)
+            self.sauvegarder_donnees()
             carte.actualiser()
             messagebox.showinfo("Table assignée", f"Match placé sur la table {numero}.")
         except PaiementRequisError as erreur:
             messagebox.showwarning("Accès table bloqué", str(erreur))
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
-            
-            
+
     def _lire_sets(self, champs_sets):
         # lit les cases d'un match et renvoie une liste de tuples [(p1, p2), ...]
         sets_saisis = []
@@ -718,6 +725,7 @@ class InterfaceTournoi(ctk.CTk):
                 return
 
             match.definir_score(sets_saisis, self.utilisateur)
+            self.sauvegarder_donnees()
             carte.actualiser()
             self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
 
@@ -775,6 +783,7 @@ class InterfaceTournoi(ctk.CTk):
                 messagebox.showinfo("Info", "Aucun score à enregistrer.")
                 return
 
+            self.sauvegarder_donnees()
             self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
             messagebox.showinfo("Succès", f"{nb_enregistres} match(s) enregistré(s) !")
 
@@ -782,6 +791,8 @@ class InterfaceTournoi(ctk.CTk):
             messagebox.showerror("Accès refusé", str(erreur))
         except ValueError as erreur:
             if nb_enregistres > 0:
+                # On garde quand meme les matchs qui etaient bons avant celui qui a plante
+                self.sauvegarder_donnees()
                 self.marquer_a_actualiser(ONGLET_CLASSEMENT, ONGLET_PHASE_FINALE)
             match = carte_actuelle.match
             nom_match = f"{match.joueur1.nom_complet} vs {match.joueur2.nom_complet}"
@@ -859,6 +870,7 @@ class InterfaceTournoi(ctk.CTk):
     def generer_phase_finale(self):
         try:
             self.tournoi.generer_phase_finale(self.nom_tableau_actif, self._tirages_du_tableau_actif())
+            self.sauvegarder_donnees()
             self.marquer_a_actualiser(ONGLET_PHASE_FINALE)
             messagebox.showinfo("Succès", f"La phase finale du tableau {self.nom_tableau_actif} a été générée !")
         except PermissionRefuseeError as erreur:
@@ -957,6 +969,7 @@ class InterfaceTournoi(ctk.CTk):
             self.tableau_actif().phase_finale.enregistrer_score(
                 index_tour, index_match, sets_saisis, self.utilisateur
             )
+            self.sauvegarder_donnees()
             self.afficher_phase_finale()
 
         except (PermissionRefuseeError, ValueError) as erreur:

@@ -60,3 +60,24 @@ class GestionTables:
     @property
     def tables(self):
         return self.__tables.copy()
+
+
+    def vers_dict(self):
+        # On stocke juste l'identifiant du match pour chaque table (ou None si libre)
+        resultat = {}
+        for numero, match in self.__tables.items():
+            if match is None:
+                resultat[str(numero)] = None
+            else:
+                resultat[str(numero)] = match.identifiant
+        return resultat
+
+    def charger_depuis_dict(self, dico, matchs_par_id):
+        # En json les cles sont toujours des chaines de caracteres, donc on repasse le numero en int
+        self.__tables = {}
+        for numero_str, id_match in dico.items():
+            numero = int(numero_str)
+            if id_match is None:
+                self.__tables[numero] = None
+            else:
+                self.__tables[numero] = matchs_par_id.get(id_match)

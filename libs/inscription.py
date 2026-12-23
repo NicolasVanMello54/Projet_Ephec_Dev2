@@ -48,3 +48,18 @@ class Inscription:
     def __str__(self):
         statut = "Abandon" if self.__abandon else "Inscrit"
         return f"{self.__joueur.nom_complet} -> {self.__tableau.nom} ({statut})"
+
+    def vers_dict(self):
+        return {
+            "licence": str(self.__joueur.numero_de_licence),
+            "date_reception": self.__date_reception.isoformat(),
+            "abandon": self.__abandon
+        }
+
+    @staticmethod
+    def depuis_dict(dico, tableau, joueurs_par_licence):
+        # On recupere le vrai objet Joueur grace a sa licence
+        joueur = joueurs_par_licence[str(dico["licence"])]
+        inscription = Inscription(joueur, tableau, date_reception=dico["date_reception"])
+        inscription.__abandon = dico["abandon"]
+        return inscription

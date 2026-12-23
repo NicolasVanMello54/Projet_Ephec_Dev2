@@ -227,6 +227,42 @@ class Match:
         return None
 
 
+    def vers_dict(self):
+        liste_sets = []
+        for s in self.__sets:
+            liste_sets.append([s.point1, s.point2])
+
+        return {
+            "identifiant": self.__identifiant,
+            "joueur1": str(self.__joueur1.numero_de_licence),
+            "joueur2": str(self.__joueur2.numero_de_licence),
+            "poule": self.__poule,
+            "phase": self.__phase,
+            "sets": liste_sets,
+            "est_termine": self.__termine,
+            "est_forfait": self.__est_forfait,
+            "est_annule": self.__est_annule
+        }
+
+    @staticmethod
+    def depuis_dict(dico, joueurs_par_licence):
+        j1 = joueurs_par_licence[str(dico["joueur1"])]
+        j2 = joueurs_par_licence[str(dico["joueur2"])]
+
+        match = Match(j1, j2, dico["poule"], phase=dico["phase"])
+        match.__identifiant = dico["identifiant"]
+
+        # On remet les sets un par un
+        match.__sets = []
+        for points in dico["sets"]:
+            match.__sets.append(Set(points[0], points[1]))
+
+        match.__termine = dico["est_termine"]
+        match.__est_forfait = dico["est_forfait"]
+        match.__est_annule = dico["est_annule"]
+        return match
+
+
 
 
            

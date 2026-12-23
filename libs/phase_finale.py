@@ -7,14 +7,17 @@ from libs.match import Match
 
 
 class MatchTableau:
-    def __init__(self, nom_tour, joueur1=None, joueur2=None, est_bye=False):
+    def __init__(self, nom_tour, joueur1=None, joueur2=None, est_bye=False, match=None):
         self.nom_tour = nom_tour
         self.joueur1 = joueur1
         self.joueur2 = joueur2
         self.est_bye = est_bye
         self.match = None
 
-        if self.joueur1 is not None and self.joueur2 is not None and not self.est_bye:
+        if match is not None:
+            self.match = match
+
+        elif self.joueur1 is not None and self.joueur2 is not None and not self.est_bye:
             self.match = Match(self.joueur1, self.joueur2, self.nom_tour, phase="Élimination directe")
 
     def definir_joueur(self, position, joueur):
@@ -58,15 +61,34 @@ class MatchTableau:
 
         return f"{nom1}  vs  {nom2}"
 
+    def vers_dict(self):
+        return {
+            "nom_tour": self.nom_tour,
+            "joueur1": str(self.joueur1.numero_de_licence) if self.joueur1 is not None else None,
+            "joueur2": str(self.joueur2.numero_de_licence) if self.joueur2 is not None else None,
+            "est_bye": self.est_bye,
+            "match": self.match.vers_dict() if self.match is not None else None
+        }
+
+    @staticmethod
+    def depuis_dict(dico, joueurs_par_licence):
+        j1 = joueurs_par_licence[str(dico["joueur1"])] if dico["joueur1"] is not None else None
+        j2 = joueurs_par_licence[str(dico["joueur2"])] if dico["joueur2"] is not None else None
+        match = Match.depuis_dict(dico["match"], joueurs_par_licence) if dico["match"] is not None else None
+
+        return MatchTableau(dico["nom_tour"], joueur1=j1, joueur2=j2, est_bye=dico["est_bye"], match=match)
+
 
 class PhaseFinale:
-    def __init__(self, poules, tirages_manuels_par_poule=None, utilisateur=None):
+    def __init__(self, poules=None, tirages_manuels_par_poule=None, utilisateur=None):
         self.taille = 0
         self.noms_tours = []
         self.tours = []
         if tirages_manuels_par_poule is None:
             tirages_manuels_par_poule = {}
-        self._generer_arbre(poules, tirages_manuels_par_poule, utilisateur)
+        if poules is not None:
+            self._generer_arbre(poules, tirages_manuels_par_poule, utilisateur)
+        
 
     @property
     def positions(self):
@@ -246,3 +268,35 @@ class PhaseFinale:
             texte += f"\nVAINQUEUR DU TOURNOI : {champion.nom_complet}\n"
 
         return texte
+
+    def vers_dict(self):
+        tours_dico = []
+        for tour in self.tours:
+            cases_tour = []
+            for case_match in tour:
+                cases_tour.append(case_match.vers_dict())
+            tours_dico.append(cases_tour)
+
+        return {
+            "taille": self.taille,
+            "noms_tours": self.noms_tours,
+            "tours": tours_dico
+        }
+
+    @staticmethod
+    def depuis_dict(dico, joueurs_par_licence):
+        phase = PhaseFinale(poules=None)
+        phase.taille = dico["taille"]
+        phase.noms_tours = list(dico["noms_tours"])
+        phase.tours = []
+
+        for tour_dico in dico["tours"]:
+            tour = []
+            for case_dico in tour_dico:
+                tour.append(MatchTableau.depuis_dict(case_dico, joueurs_par_licence))
+            phase.tours.append(tour)
+
+        return phase
+
+
+    

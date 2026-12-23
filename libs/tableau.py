@@ -2,6 +2,7 @@ import random
 from libs.poule import Poule
 from libs.phase_finale import PhaseFinale
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
+from libs.inscription import Inscription
 
 
 class Tableau:
@@ -230,3 +231,47 @@ class Tableau:
 
     def __str__(self):
         return f"Tableau {self.__nom} ({len(self.__inscriptions)} inscrit(s))"
+
+
+    def vers_dict(self):
+        inscriptions_dico = []
+        for insc in self.__inscriptions:
+            inscriptions_dico.append(insc.vers_dict())
+
+        poules_dico = []
+        for p in self.poules:
+            poules_dico.append(p.vers_dict())
+
+        return {
+            "nom": self.__nom,
+            "age_maximum": self.__age_maximum,
+            "classement_min": self.__classement_min,
+            "classement_max": self.__classement_max,
+            "inscriptions_closes": self.__inscriptions_closes,
+            "inscriptions": inscriptions_dico,
+            "poules": poules_dico,
+            "phase_finale": self.phase_finale.vers_dict() if self.phase_finale is not None else None
+        }
+
+    @staticmethod
+    def depuis_dict(dico, joueurs_par_licence):
+        tableau = Tableau(
+            nom=dico["nom"],
+            age_maximum=dico["age_maximum"],
+            classement_min=dico["classement_min"],
+            classement_max=dico["classement_max"]
+        )
+
+        # On remet les inscriptions avant de fermer les inscriptions si besoin
+        for insc_dico in dico["inscriptions"]:
+            tableau.__inscriptions.append(Inscription.depuis_dict(insc_dico, tableau, joueurs_par_licence))
+
+        tableau.__inscriptions_closes = dico["inscriptions_closes"]
+
+        for poule_dico in dico["poules"]:
+            tableau.poules.append(Poule.depuis_dict(poule_dico, joueurs_par_licence))
+
+        if dico["phase_finale"] is not None:
+            tableau.phase_finale = PhaseFinale.depuis_dict(dico["phase_finale"], joueurs_par_licence)
+
+        return tableau

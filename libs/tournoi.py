@@ -14,6 +14,8 @@ from libs.tableau import Tableau
 from libs.inscription import Inscription
 from libs.gestion_tables import GestionTables
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
+from libs.joueur import Joueur
+from libs.gestion_json import GestionJson
 
 
 class Tournoi:
@@ -274,4 +276,64 @@ class Tournoi:
         if resultat_total == "":
             return "Aucune poule générée."
         return resultat_total
+
+
+    def vers_dict(self):
+        joueurs_dico = {}
+        for licence, joueur in self.__joueurs.items():
+            joueurs_dico[str(licence)] = joueur.vers_dict()
+
+        tableaux_dico = []
+        for tableau in self.__tableaux:
+            tableaux_dico.append(tableau.vers_dict())
+
+        return {
+            "nom": self.__nom,
+            "date_debut": self.__date_debut.isoformat(),
+            "joueurs": joueurs_dico,
+            "tableaux": tableaux_dico,
+            "tables": self.gestion_tables.vers_dict(),
+            "erreurs_import": self.erreurs_import
+        }
+
+    @staticmethod
+    def depuis_dict(dico, utilisateur=None):
+        tournoi = Tournoi(
+            nom=dico["nom"],
+            date_debut=dico["date_debut"],
+            utilisateur=utilisateur
+        )
+
+        # 1. On recree d'abord tous les joueurs une seule fois
+        joueurs_par_licence = {}
+        for licence, j_dico in dico["joueurs"].items():
+            joueurs_par_licence[str(licence)] = Joueur.depuis_dict(j_dico)
+        tournoi.__joueurs = joueurs_par_licence
+
+        # 2. On recree les tableaux (avec leurs inscriptions, poules, matchs et phases finales)
+        tournoi.__tableaux = []
+        for tab_dico in dico["tableaux"]:
+            tournoi.__tableaux.append(Tableau.depuis_dict(tab_dico, joueurs_par_licence))
+
+        tournoi.erreurs_import = list(dico.get("erreurs_import", []))
+
+        # 3. On fait un petit dico {id_match: objet_Match} pour reconnecter les tables de jeu
+        matchs_par_id = {}
+        for match in tournoi.recup_tous_les_matchs(inclure_phase_finale=True):
+            matchs_par_id[match.identifiant] = match
+
+        tournoi.gestion_tables.charger_depuis_dict(dico["tables"], matchs_par_id)
+        return tournoi
+
+    def sauvegarder(self, chemin="data/tournoi.json"):
+        donnees = self.vers_dict()
+        GestionJson.ecrire_json(chemin, donnees)
+
+    @staticmethod
+    def charger(chemin="data/tournoi.json", utilisateur=None):
+        donnees = GestionJson.lire_json(chemin, defaut=None)
+        if donnees is None:
+            # Premier lancement : pas encore de fichier, on part d'un tournoi vide
+            return Tournoi(utilisateur=utilisateur)
+        return Tournoi.depuis_dict(donnees, utilisateur=utilisateur)
     
