@@ -17,7 +17,7 @@ class GestionJson:
         except json.JSONDecodeError as erreur:
             raise ValueError(f"Le fichier {chemin} est Invalide")
         
-        
+    @staticmethod   
     def ecrire_json(chemin, donnees):
         
         #Ecriture de données dans le fichier JSON. On fait une ecriture temporaire, puis on remplace l'ancien après une modification

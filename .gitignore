@@ -9,3 +9,4 @@ diagrammes/Diagramme UML tournoi.drawio
 
 # fichiers de base de données
 *.db
+*.json

@@ -13,13 +13,14 @@ from libs.exceptions import PermissionRefuseeError
 
 
 class Poule:
-    def __init__(self, nom, joueurs):
+    def __init__(self, nom, joueurs,creer_matchs_auto=True):
         self.nom = nom
         self.joueurs = list(joueurs)
         self.matchs = []
         self.cloturee = False
         self.__joueurs_abandonnes = set()
-        self.creer_matchs()
+        if creer_matchs_auto:
+            self.creer_matchs()
 
     @property
     def joueurs_abandonnes(self):
@@ -349,3 +350,42 @@ class Poule:
             resultat += f"   /!\\ {note}\n"
 
         return resultat
+
+
+    def vers_dict(self):
+        licences_joueurs = []
+        for j in self.joueurs:
+            licences_joueurs.append(str(j.numero_de_licence))
+
+        licences_abandons = []
+        for lic in self.__joueurs_abandonnes:
+            licences_abandons.append(str(lic))
+
+        matchs_dico = []
+        for m in self.matchs:
+            matchs_dico.append(m.vers_dict())
+
+        return {
+            "nom": self.nom,
+            "cloturee": self.cloturee,
+            "joueurs": licences_joueurs,
+            "joueurs_abandonnes": licences_abandons,
+            "matchs": matchs_dico
+        }
+
+    @staticmethod
+    def depuis_dict(dico, joueurs_par_licence):
+        joueurs = []
+        for lic in dico["joueurs"]:
+            joueurs.append(joueurs_par_licence[str(lic)])
+
+        # creer_matchs_auto=False sinon ca genere des nouveaux matchs vides
+        poule = Poule(dico["nom"], joueurs, creer_matchs_auto=False)
+        poule.cloturee = dico["cloturee"]
+
+        for m_dico in dico["matchs"]:
+            poule.matchs.append(Match.depuis_dict(m_dico, joueurs_par_licence))
+
+        # On repasse la liste en set pour les abandons
+        poule.__joueurs_abandonnes = set(dico["joueurs_abandonnes"])
+        return poule

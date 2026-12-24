@@ -142,3 +142,32 @@ class Joueur:
 
     def __str__(self):
         return f"{self.prenom} {self.nom} | Licence : {self.numero_de_licence} | Club : {self.club} | Classement : {self.classement} | Score: {self.score} | Statut : {self.statut_financier} ({self.montant_inscription} €)"
+
+    def vers_dict(self):
+        return {
+            "nom": self.__nom,
+            "prenom": self.__prenom,
+            "numero_de_licence": str(self.__numero_de_licence),
+            "club": self.__club,
+            "classement": self.__classement,
+            "date_naissance": self.__date_naissance.isoformat(),  # une date ne passe pas direct en json
+            "tableau_demande": self.tableau_demande,
+            "score": self.__score,
+            "present": self.__present,
+            "statut_financier": self.__statut_financier
+        }
+
+    @staticmethod
+    def depuis_dict(dico):
+        return Joueur(
+            nom=dico["nom"],
+            prenom=dico["prenom"],
+            numero_de_licence=str(dico["numero_de_licence"]),
+            club=dico["club"],
+            classement=dico["classement"],
+            date_naissance=dico["date_naissance"],
+            tableau_demande=dico["tableau_demande"],
+            score=dico["score"],
+            present=dico["present"],
+            statut_financier=dico["statut_financier"]
+        )

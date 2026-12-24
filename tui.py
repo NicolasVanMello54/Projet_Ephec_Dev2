@@ -1,3 +1,4 @@
+from getpass import getpass
 from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
@@ -7,7 +8,7 @@ def se_connecter(auth):
     while True:
         print("\n=== CONNEXION ===")
         identifiant = input("Identifiant : ").strip()
-        mdp = input("Mot de passe : ").strip()
+        mdp = getpass("Mot de passe : ").strip()
         try:
             utilisateur = auth.authentifier(identifiant, mdp)
             print(f"Connecté en tant que {utilisateur}")
@@ -45,6 +46,7 @@ def charger_joueurs(tournoi):
 
     joueurs = GestionExcel.lire_joueurs(chemin)
     tournoi.ajouter_joueurs(joueurs)
+    tournoi.sauvegarder()
     print(f"{len(tournoi.recup_tous_les_joueurs())} joueurs chargés.")
 
     if len(tournoi.erreurs_import) > 0:
@@ -66,12 +68,14 @@ def valider_paiement(tournoi):
     licence = input("Numéro de licence du joueur : ").strip()
     joueur = tournoi.recup_joueur_licence(licence)
     joueur.valider_paiement()
+    tournoi.sauvegarder()
     print(f"Paiement validé pour {joueur.nom_complet}.")
 
 
 def generer_poules(tournoi, nom_tableau):
     taille = int(input("Nombre de joueurs par poule (3 ou 4) : "))
     tournoi.generer_poules(taille, nom_tableau=nom_tableau)
+    tournoi.sauvegarder()
     print(f"Poules générées pour le tableau {nom_tableau} !")
 
 
@@ -112,6 +116,7 @@ def assigner_table(tournoi, tableau, utilisateur):
         return
     num_table = int(input("Numéro de table (1 à 16) : "))
     tournoi.gestion_tables.attribuer_match(num_table, match, utilisateur)
+    tournoi.sauvegarder()
     print(f"Match attribué à la table {num_table}.")
 
 
@@ -121,18 +126,20 @@ def encoder_score_poule(tournoi, tableau, utilisateur):
         return
     sets = demander_sets()
     match.definir_score(sets, utilisateur)
+    tournoi.sauvegarder()
     print(f"Score enregistré : {match.score1} - {match.score2}")
 
-    # Libère automatiquement la table si le match était assigné
     num_table = tournoi.gestion_tables.recuperer_table_match(match)
     if num_table is not None:
         tournoi.gestion_tables.liberer_table(num_table, utilisateur)
+        tournoi.sauvegarder()
         print(f"Table {num_table} libérée.")
 
 
 def gerer_phase_finale(tournoi, tableau, utilisateur):
     if tableau.phase_finale is None:
         tournoi.generer_phase_finale(tableau.nom)
+        tournoi.sauvegarder()
 
     phase = tableau.phase_finale
     print("\n" + phase.afficher_arbre_texte())
@@ -161,6 +168,7 @@ def gerer_phase_finale(tournoi, tableau, utilisateur):
 
     i_tour, i_match, _ = matchs_jouables[num - 1]
     phase.enregistrer_score(i_tour, i_match, demander_sets(), utilisateur)
+    tournoi.sauvegarder()
     print("Score enregistré !")
 
 
@@ -194,7 +202,7 @@ def afficher_menu(nom_tableau, utilisateur):
 
 def main():
     auth = GestionAuth()
-    tournoi = Tournoi()
+    tournoi = Tournoi.charger()
     tableau_actif = tournoi.noms_tableaux[0]
 
     utilisateur = se_connecter(auth)
