@@ -1,32 +1,25 @@
 import unittest
-from libs.exceptions import DatasheetError, InputTypeError, JoueurIntrouvable, AllErrors
 from unittest.mock import patch
-from libs.joueur import Joueur
+
+from libs.exceptions import DatasheetError, InputTypeError, JoueurIntrouvable, AllErrors, PermissionRefuseeError
 from libs.tournoi import Tournoi
-from libs.security.utilisateur import Utilisateur
+from test.outils import ORGANISATEUR, COMITE, creer_joueur, creer_tournoi
 
 
 # classe de tests pour la fonction generer_poules
 class TestGenererPoules(unittest.TestCase):
 
     def setUp(self):
-        # La génération des poules est réservée à l'organisateur
-        self.tournoi = Tournoi(Utilisateur("admin", "organisateur"))
-        self.j1 = Joueur("Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple")
-        self.j2 = Joueur("Martin", "Alice", "234567", "Club B", "B4", "1998-11-20", "Double")
-        self.j3 = Joueur("Bernard", "Luc", "345678", "Club A", "D0", "2002-01-10", "Simple")
-        self.j4 = Joueur("Petit", "Emma", "456789", "Club C", "C0", "2001-07-03", "Mixte")
-        self.j5 = Joueur("Durand", "Hugo", "567890", "Club B", "B2", "1999-09-25", "Simple")
-        self.j6 = Joueur("Leroy", "Clara", "678901", "Club C", "D2", "2003-03-12", "Simple")
+        # 6 joueurs du tableau Intermédiaires (classements entre D9 et C0), chacun dans un club différent.
+        # Du plus fort au plus faible : j5 (C0), j2 (C2), j4 (C4), j1 (C6), j3 (D0), j6 (D2)
+        self.j1 = creer_joueur("123456", "Dupont", "Jean", classement="C6")
+        self.j2 = creer_joueur("234567", "Martin", "Alice", classement="C2")
+        self.j3 = creer_joueur("345678", "Bernard", "Luc", classement="D0")
+        self.j4 = creer_joueur("456789", "Petit", "Emma", classement="C4")
+        self.j5 = creer_joueur("567890", "Durand", "Hugo", classement="C0")
+        self.j6 = creer_joueur("678901", "Leroy", "Clara", classement="D2")
+        self.tournoi = creer_tournoi([self.j1, self.j2, self.j3, self.j4, self.j5, self.j6])
 
-        self.tournoi.ajouter_joueurs({
-            "123456": self.j1,
-            "234567": self.j2,
-            "345678": self.j3,
-            "456789": self.j4,
-            "567890": self.j5,
-            "678901": self.j6,
-        })
 
     def test_taille_poule_invalide_leve_value_error(self):
         for mauvaise_taille in [0, 1, 2, 5, 10, -2, 3.5, "4", None]:
@@ -35,7 +28,7 @@ class TestGenererPoules(unittest.TestCase):
                     self.tournoi.generer_poules(taille_poule=mauvaise_taille)
                     
     def test_tournoi_vide_leve_value_error(self):
-        tournoi_vide = Tournoi()
+        tournoi_vide = Tournoi(utilisateur=ORGANISATEUR)
 
 
         with self.assertRaises(ValueError):

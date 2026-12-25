@@ -27,7 +27,7 @@ class GestionExcel:
 
     @staticmethod
     def lire_joueurs(chemin_fichier):
-        AllErrors.verify_if_file_exists(chemin_fichier)
+        AllErrors.verify_str(chemin_fichier, "chemin_fichier")
 
         wb = load_workbook(filename=chemin_fichier)
         feuille = wb.active
