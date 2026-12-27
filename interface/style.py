@@ -1,0 +1,10 @@
+COULEUR_CARTE = ("gray85", "gray20")
+COULEUR_JOUEUR = ("gray75", "gray28")
+SECONDAIRE = "gray"
+EXPORT = "green"
+ERREUR = "#ff6b6b"
+TIRAGE = "#d35400"
+CHAMPION = "#2ecc71"
+FORFAIT = "#c0392b"
+COLONNES = 3
+MARGE = 10
