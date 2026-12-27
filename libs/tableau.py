@@ -131,7 +131,23 @@ class Tableau:
                         groupe[pos], autre_groupe[pos] = candidat, joueur
                         break
 
-    def generer_poules(self, taille_poule=4, utilisateur=None):
+    def generer_poules(self, taille_poule: int = 4, utilisateur=None) -> list:
+        """Répartit les joueurs valides du tableau en poules de 3 ou 4 par serpentin.
+
+        Joueur valide : inscrit, présent, sans abandon et en ordre de paiement 
+        Les joueurs sont triés du plus fort au plus faible (A0 ... NC), puis placés en serpentin
+        (poule 1, 2, ..., n, n, ..., 2, 1, ...). Ensuite, deux joueurs du même club dans une poule
+        sont échangés avec une autre poule quand c'est possible.
+
+        PRE : aucune.
+        POST : renvoie la nouvelle liste des poules; 
+            chaque joueur valide est dans exactement une poule ; les poules ont 3 ou 4 joueurs ; les anciennes
+            poules et la phase finale du tableau sont effacées.
+        Exceptions :
+            PermissionRefuseeError si l'utilisateur n'est pas organisateur ;
+            ValueError si taille_poule n'est pas 3 ou 4, s'il n'y a aucun joueur valide,
+                ou si le nombre de joueurs (1, 2 ou 5) ne permet pas des poules de 3 ou 4.
+        """
         self._verifier_organisateur(utilisateur)
 
         if not isinstance(taille_poule, int) or isinstance(taille_poule, bool) or taille_poule not in (3, 4):
