@@ -1,0 +1,129 @@
+"""
+Copies de sécurité du tournoi enregistré en JSON (data/tournoi.json).
+
+La conversion tournoi <-> JSON est faite par les classes elles-mêmes (Tournoi.vers_dict / Tournoi.depuis_dict).
+Ce module ajoute autour :
+    * la copie de la version précédente (tournoi.json.bak) avant chaque sauvegarde ;
+    * les archives (data/sauvegardes/) avant de recommencer un tournoi ou de restaurer une sauvegarde ;
+    * les tirages au sort manuels de l'interface, qui ne font pas partie de l'objet Tournoi.
+Le fichier Excel des joueurs n'est jamais modifié.
+"""
+
+import glob
+import os
+import shutil
+from datetime import datetime
+
+from libs.gestion_json import GestionJson
+from libs.tournoi import Tournoi
+
+
+class GestionSauvegardes:
+    NB_ARCHIVES_MAX = 20
+
+    def __init__(self, chemin="data/tournoi.json", dossier_archives="data/sauvegardes"):
+        self.chemin = chemin
+        self.chemin_precedent = chemin + ".bak"
+        self.dossier_archives = dossier_archives
+
+    def existe(self):
+        return os.path.exists(self.chemin)
+
+    # Sauvegarde et chargement
+    def sauvegarder(self, tournoi, tirages_manuels=None, fichier_excel=None):
+        """Écrit le tournoi dans tournoi.json. L'ancienne version est d'abord copiée dans tournoi.json.bak."""
+        donnees = tournoi.vers_dict()
+        donnees["tirages_manuels"] = self._tirages_vers_json(tirages_manuels or {})
+        donnees["fichier_excel"] = fichier_excel
+        donnees["enregistre_le"] = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+        if self.existe():
+            shutil.copy2(self.chemin, self.chemin_precedent)
+        GestionJson.ecrire_json(self.chemin, donnees)
+
+    def charger(self, chemin=None, utilisateur=None):
+        """Relit une sauvegarde. Renvoie (tournoi, tirages_manuels, fichier_excel).
+        Lève ValueError si le fichier n'existe pas ou n'est pas une sauvegarde valide."""
+        chemin = chemin or self.chemin
+        donnees = GestionJson.lire_json(chemin)
+        if donnees is None:
+            raise ValueError(f"La sauvegarde {chemin} n'existe pas.")
+        try:
+            tournoi = Tournoi.depuis_dict(donnees, utilisateur=utilisateur)
+        except (KeyError, TypeError, AttributeError) as erreur:
+            raise ValueError(f"La sauvegarde {chemin} est incomplète : {erreur}")
+        tirages = self._tirages_depuis_json(donnees.get("tirages_manuels", {}))
+        return tournoi, tirages, donnees.get("fichier_excel")
+
+    # Archives
+    def archiver(self, prefixe="tournoi"):
+        """Déplace tournoi.json dans le dossier des archives, avec la date et l'heure dans le nom.
+        Renvoie le chemin de l'archive, ou None s'il n'y avait rien à archiver."""
+        if not self.existe():
+            return None
+        os.makedirs(self.dossier_archives, exist_ok=True)
+
+        horodatage = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        destination = os.path.join(self.dossier_archives, f"{prefixe}_{horodatage}.json")
+        numero = 2
+        while os.path.exists(destination):           # deux archives dans la même seconde
+            destination = os.path.join(self.dossier_archives, f"{prefixe}_{horodatage}_{numero}.json")
+            numero += 1
+
+        shutil.move(self.chemin, destination)
+        self._supprimer_vieilles_archives()
+        return destination
+
+    def _supprimer_vieilles_archives(self):
+        for ancienne in self.lister_archives()[self.NB_ARCHIVES_MAX:]:
+            os.remove(ancienne["chemin"])
+
+    def lister_archives(self):
+        """Liste les archives, de la plus récente à la plus ancienne, avec un résumé de chacune."""
+        chemins = glob.glob(os.path.join(self.dossier_archives, "*.json"))
+        chemins.sort(key=os.path.getmtime, reverse=True)
+        return [self.resumer(chemin) for chemin in chemins]
+
+    def resumer(self, chemin):
+        """Résumé d'une sauvegarde pour la fenêtre « Restaurer une sauvegarde »."""
+        try:
+            donnees = GestionJson.lire_json(chemin, defaut={})
+        except ValueError:
+            return {"chemin": chemin, "date": "?", "nb_joueurs": 0, "nb_matchs_joues": 0, "lisible": False}
+
+        nb_matchs_joues = 0
+        for tableau in donnees.get("tableaux", []):
+            for poule in tableau.get("poules", []):
+                for match in poule.get("matchs", []):
+                    if match.get("est_termine"):
+                        nb_matchs_joues += 1
+
+        return {
+            "chemin": chemin,
+            "date": donnees.get("enregistre_le", "?"),
+            "nb_joueurs": len(donnees.get("joueurs", {})),
+            "nb_matchs_joues": nb_matchs_joues,
+            "lisible": True,
+        }
+
+    # Tirages au sort manuels
+
+    @staticmethod
+    def _tirages_vers_json(tirages_manuels):
+        # Dans gui.py : {tableau: {poule: {(licences triées): [ordre]}}}.
+        # JSON n'accepte pas les tuples comme clés : on écrit une liste de paires [licences, ordre].
+        resultat = {}
+        for nom_tableau, par_poule in tirages_manuels.items():
+            resultat[nom_tableau] = {}
+            for nom_poule, tirages in par_poule.items():
+                resultat[nom_tableau][nom_poule] = [[list(cle), list(ordre)] for cle, ordre in tirages.items()]
+        return resultat
+
+    @staticmethod
+    def _tirages_depuis_json(donnees):
+        resultat = {}
+        for nom_tableau, par_poule in donnees.items():
+            resultat[nom_tableau] = {}
+            for nom_poule, paires in par_poule.items():
+                resultat[nom_tableau][nom_poule] = {tuple(cle): list(ordre) for cle, ordre in paires}
+        return resultat
