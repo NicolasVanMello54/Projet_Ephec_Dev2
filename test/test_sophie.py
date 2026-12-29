@@ -5,10 +5,32 @@ from libs.match import Set, Match
 from libs.gestion_tables import GestionTables
 from libs.poule import Poule
 from libs.joueur import Joueur
+from libs.security.utilisateur import Utilisateur
+
+
+organisateur = Utilisateur("test_organisateur", "organisateur")
+comite = Utilisateur("test_comite", "comite")
+
+
+def creer_joueur(nom, prenom, licence, statut="Payé"):
+    return Joueur(
+        nom,
+        prenom,
+        licence,
+        "Club test",
+        "D0",
+        "2000-05-10",
+        "Adulte",
+        statut_financier=statut
+    )
+
+
+def creer_faux_joueur(nom):
+    return type("Joueur", (), {"nom_complet": nom})()
+
 
 class TestSet(unittest.TestCase):
 
-    # Tests des scores valides
     def test_set_valide_11_8(self):
         set_test = Set(11, 8)
         self.assertEqual(set_test.point1, 11)
@@ -26,7 +48,6 @@ class TestSet(unittest.TestCase):
         set_test = Set(10, 12)
         self.assertEqual(set_test.gagnant_set(), 2)
 
-    # Tests des scores invalides
     def test_set_invalide_11_10(self):
         with self.assertRaises(ValueError):
             Set(11, 10)
@@ -46,211 +67,155 @@ class TestSet(unittest.TestCase):
 
 class TestMatch(unittest.TestCase):
 
+    def setUp(self):
+        self.joueur1 = creer_faux_joueur("Amina")
+        self.joueur2 = creer_faux_joueur("Sarah")
+        self.match = Match(self.joueur1, self.joueur2, "Poule A")
+
     def test_match_commence_sans_set(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-
-        match = Match(joueur1, joueur2, "Poule A")
-
-        self.assertEqual(len(match.sets), 0)
-        self.assertEqual(match.score1, 0)
-        self.assertEqual(match.score2, 0)
-        self.assertFalse(match.est_termine)
+        self.assertEqual(len(self.match.sets), 0)
+        self.assertEqual(self.match.score1, 0)
+        self.assertEqual(self.match.score2, 0)
+        self.assertFalse(self.match.est_termine)
 
     def test_match_termine_apres_trois_sets_gagnes(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
 
-        match = Match(joueur1, joueur2, "Poule A")
-
-        match.ajouter_set(11, 8)
-        match.ajouter_set(11, 6)
-        match.ajouter_set(11, 9)
-
-        self.assertTrue(match.est_termine)
-        self.assertEqual(match.score1, 3)
-        self.assertEqual(match.score2, 0)
-        self.assertEqual(match.get_vainqueur(), joueur1)
+        self.assertTrue(self.match.est_termine)
+        self.assertEqual(self.match.score1, 3)
+        self.assertEqual(self.match.score2, 0)
+        self.assertEqual(self.match.get_vainqueur(), self.joueur1)
 
     def test_impossible_ajouter_set_apres_fin_match(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-
-        match = Match(joueur1, joueur2, "Poule A")
-
-        match.ajouter_set(11, 8)
-        match.ajouter_set(11, 6)
-        match.ajouter_set(11, 9)
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
 
         with self.assertRaises(ValueError):
-            match.ajouter_set(11, 7)
+            self.match.ajouter_set(11, 7, comite)
 
     def test_forfait_joueur1(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
+        self.match.enregistrer_forfait(self.joueur1, organisateur)
 
-        match = Match(joueur1, joueur2, "Poule A")
-
-        match.enregistrer_forfait(joueur1)
-
-        self.assertTrue(match.est_termine)
-        self.assertEqual(match.score1, 0)
-        self.assertEqual(match.score2, 3)
-        self.assertEqual(match.get_vainqueur(), joueur2)
-        self.assertEqual(len(match.sets), 3)
+        self.assertTrue(self.match.est_termine)
+        self.assertTrue(self.match.est_forfait)
+        self.assertEqual(self.match.score1, 0)
+        self.assertEqual(self.match.score2, 3)
+        self.assertEqual(self.match.get_vainqueur(), self.joueur2)
+        self.assertEqual(len(self.match.sets), 3)
         self.assertEqual(
-            [(s.point1, s.point2) for s in match.sets],
+            self.match.scores_sets,
             [(0, 11), (0, 11), (0, 11)]
         )
 
     def test_forfait_joueur2(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
+        self.match.enregistrer_forfait(self.joueur2, organisateur)
 
-        match = Match(joueur1, joueur2, "Poule A")
-
-        match.enregistrer_forfait(joueur2)
-
-        self.assertTrue(match.est_termine)
-        self.assertEqual(match.score1, 3)
-        self.assertEqual(match.score2, 0)
-        self.assertEqual(match.get_vainqueur(), joueur1)
-        self.assertEqual(len(match.sets), 3)
+        self.assertTrue(self.match.est_termine)
+        self.assertTrue(self.match.est_forfait)
+        self.assertEqual(self.match.score1, 3)
+        self.assertEqual(self.match.score2, 0)
+        self.assertEqual(self.match.get_vainqueur(), self.joueur1)
+        self.assertEqual(len(self.match.sets), 3)
         self.assertEqual(
-            [(s.point1, s.point2) for s in match.sets],
+            self.match.scores_sets,
             [(11, 0), (11, 0), (11, 0)]
         )
 
     def test_forfait_joueur_absent_du_match(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-        joueur3 = type("Joueur", (), {"nom_complet": "Nadia"})()
-
-        match = Match(joueur1, joueur2, "Poule A")
+        joueur3 = creer_faux_joueur("Nadia")
 
         with self.assertRaises(ValueError):
-            match.enregistrer_forfait(joueur3)
+            self.match.enregistrer_forfait(joueur3, organisateur)
 
     def test_forfait_impossible_si_match_termine(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-
-        match = Match(joueur1, joueur2, "Poule A")
-
-        match.ajouter_set(11, 8)
-        match.ajouter_set(11, 6)
-        match.ajouter_set(11, 9)
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
 
         with self.assertRaises(ValueError):
-            match.enregistrer_forfait(joueur2)
+            self.match.enregistrer_forfait(self.joueur2, organisateur)
 
 
 class TestGestionTables(unittest.TestCase):
 
-    def test_table_libre_au_depart(self):
-        gestion = GestionTables([1, 2])
+    def setUp(self):
+        self.joueur1 = creer_joueur("Martin", "Amina", "111")
+        self.joueur2 = creer_joueur("Dupont", "Sarah", "222")
+        self.match = Match(self.joueur1, self.joueur2, "Poule A")
+        self.gestion = GestionTables([1, 2])
 
-        self.assertTrue(gestion.table_est_libre(1))
+    def test_table_libre_au_depart(self):
+        self.assertTrue(self.gestion.table_est_libre(1))
 
     def test_attribuer_match_a_une_table(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-
-        match = Match(joueur1, joueur2, "Poule A")
-        gestion = GestionTables([1, 2])
-
-        gestion.attribuer_match(1, match)
-
-        self.assertFalse(gestion.table_est_libre(1))
+        self.gestion.attribuer_match(1, self.match, comite)
+        self.assertFalse(self.gestion.table_est_libre(1))
 
     def test_impossible_attribuer_deux_matchs_meme_table(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-        joueur3 = type("Joueur", (), {"nom_complet": "Mariam"})()
-        joueur4 = type("Joueur", (), {"nom_complet": "Fatou"})()
-
-        match1 = Match(joueur1, joueur2, "Poule A")
+        joueur3 = creer_joueur("Diallo", "Mariam", "333")
+        joueur4 = creer_joueur("Petit", "Fatou", "444")
         match2 = Match(joueur3, joueur4, "Poule B")
 
-        gestion = GestionTables([1, 2])
-        gestion.attribuer_match(1, match1)
+        self.gestion.attribuer_match(1, self.match, comite)
 
         with self.assertRaises(ValueError):
-            gestion.attribuer_match(1, match2)
+            self.gestion.attribuer_match(1, match2, comite)
 
     def test_impossible_liberer_table_avant_fin_match(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
-
-        match = Match(joueur1, joueur2, "Poule A")
-        gestion = GestionTables([1])
-
-        gestion.attribuer_match(1, match)
+        self.gestion.attribuer_match(1, self.match, comite)
 
         with self.assertRaises(ValueError):
-            gestion.liberer_table(1)
+            self.gestion.liberer_table(1, comite)
 
     def test_liberer_table_apres_match_termine(self):
-        joueur1 = type("Joueur", (), {"nom_complet": "Amina"})()
-        joueur2 = type("Joueur", (), {"nom_complet": "Sarah"})()
+        self.gestion.attribuer_match(1, self.match, comite)
 
-        match = Match(joueur1, joueur2, "Poule A")
-        gestion = GestionTables([1])
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
 
-        gestion.attribuer_match(1, match)
+        self.gestion.liberer_table(1, comite)
 
-        match.ajouter_set(11, 8)
-        match.ajouter_set(11, 6)
-        match.ajouter_set(11, 9)
+        self.assertTrue(self.gestion.table_est_libre(1))
 
-        gestion.liberer_table(1)
 
-        self.assertTrue(gestion.table_est_libre(1))
 class TestPoule(unittest.TestCase):
 
-    def test_calculer_statistiques(self):
-        alice = Joueur(
-            "Martin", "Alice", "111", "Club A",
-            "D0", "2000-05-10", "Adulte"
-        )
-        bob = Joueur(
-            "Dupont", "Bob", "222", "Club B",
-            "D0", "2000-06-10", "Adulte"
-        )
+    def setUp(self):
+        self.alice = creer_joueur("Martin", "Alice", "111")
+        self.bob = creer_joueur("Dupont", "Bob", "222")
+        self.clara = creer_joueur("Durand", "Clara", "333")
+        self.david = creer_joueur("Petit", "David", "444")
 
-        poule = Poule("Poule A", [alice, bob])
+    def test_calculer_statistiques(self):
+        poule = Poule("Poule A", [self.alice, self.bob])
 
         match = poule.matchs[0]
-        match.ajouter_set(11, 8)
-        match.ajouter_set(9, 11)
-        match.ajouter_set(11, 7)
-        match.ajouter_set(11, 9)
+        match.ajouter_set(11, 8, comite)
+        match.ajouter_set(9, 11, comite)
+        match.ajouter_set(11, 7, comite)
+        match.ajouter_set(11, 9, comite)
 
-        statistiques = poule.calculer_statistiques([alice, bob])
+        statistiques = poule.calculer_statistiques(
+            [self.alice, self.bob]
+        )
 
-        assert statistiques["111"]["sets_gagnes"] == 3
-        assert statistiques["111"]["sets_perdus"] == 1
-        assert statistiques["111"]["points_gagnes"] == 42
-        assert statistiques["111"]["points_perdus"] == 35
+        self.assertEqual(statistiques["111"]["sets_gagnes"], 3)
+        self.assertEqual(statistiques["111"]["sets_perdus"], 1)
+        self.assertEqual(statistiques["111"]["points_gagnes"], 42)
+        self.assertEqual(statistiques["111"]["points_perdus"], 35)
 
     def test_calculer_rapport_sets(self):
         statistiques = {
-            "111": {
-                "sets_gagnes": 6,
-                "sets_perdus": 3
-            },
-            "222": {
-                "sets_gagnes": 4,
-                "sets_perdus": 4
-            },
-            "333": {
-                "sets_gagnes": 3,
-                "sets_perdus": 6
-            }
+            "111": {"sets_gagnes": 6, "sets_perdus": 3},
+            "222": {"sets_gagnes": 4, "sets_perdus": 4},
+            "333": {"sets_gagnes": 3, "sets_perdus": 6}
         }
 
         poule = Poule("Poule A", [])
-
         rapports = poule.calculer_rapport_sets(statistiques)
 
         self.assertEqual(rapports["111"], 2)
@@ -259,22 +224,12 @@ class TestPoule(unittest.TestCase):
 
     def test_calculer_rapport_points(self):
         statistiques = {
-            "111": {
-                "points_gagnes": 120,
-                "points_perdus": 100
-            },
-            "222": {
-                "points_gagnes": 100,
-                "points_perdus": 100
-            },
-            "333": {
-                "points_gagnes": 80,
-                "points_perdus": 100
-            }
+            "111": {"points_gagnes": 120, "points_perdus": 100},
+            "222": {"points_gagnes": 100, "points_perdus": 100},
+            "333": {"points_gagnes": 80, "points_perdus": 100}
         }
 
         poule = Poule("Poule A", [])
-
         rapports = poule.calculer_rapport_points(statistiques)
 
         self.assertEqual(rapports["111"], 1.2)
@@ -282,59 +237,74 @@ class TestPoule(unittest.TestCase):
         self.assertEqual(rapports["333"], 0.8)
 
     def test_departage_confrontation_directe(self):
-        alice = Joueur(
-            "Martin", "Alice", "111", "Club A",
-            "D0", "2000-05-10", "Adulte"
+        poule = Poule(
+            "Poule A",
+            [self.alice, self.bob, self.clara, self.david]
         )
-        bob = Joueur(
-            "Dupont", "Bob", "222", "Club B",
-            "D0", "2000-06-10", "Adulte"
-        )
-        clara = Joueur(
-            "Durand", "Clara", "333", "Club C",
-            "D0", "2000-07-10", "Adulte"
-        )
-        david = Joueur(
-            "Petit", "David", "444", "Club D",
-            "D0", "2000-08-10", "Adulte"
-        )
-
-        poule = Poule("Poule A", [alice, bob, clara, david])
 
         # Match 0 : Alice bat Bob
-        poule.matchs[0].ajouter_set(11, 5)
-        poule.matchs[0].ajouter_set(11, 6)
-        poule.matchs[0].ajouter_set(11, 7)
+        poule.matchs[0].ajouter_set(11, 5, comite)
+        poule.matchs[0].ajouter_set(11, 6, comite)
+        poule.matchs[0].ajouter_set(11, 7, comite)
 
         # Match 1 : Alice bat Clara
-        poule.matchs[1].ajouter_set(11, 5)
-        poule.matchs[1].ajouter_set(11, 6)
-        poule.matchs[1].ajouter_set(11, 7)
+        poule.matchs[1].ajouter_set(11, 5, comite)
+        poule.matchs[1].ajouter_set(11, 6, comite)
+        poule.matchs[1].ajouter_set(11, 7, comite)
 
         # Match 2 : David bat Alice
-        poule.matchs[2].ajouter_set(5, 11)
-        poule.matchs[2].ajouter_set(5, 11)
-        poule.matchs[2].ajouter_set(5, 11)
+        poule.matchs[2].ajouter_set(5, 11, comite)
+        poule.matchs[2].ajouter_set(5, 11, comite)
+        poule.matchs[2].ajouter_set(5, 11, comite)
 
         # Match 3 : Bob bat Clara
-        poule.matchs[3].ajouter_set(11, 5)
-        poule.matchs[3].ajouter_set(11, 6)
-        poule.matchs[3].ajouter_set(11, 7)
+        poule.matchs[3].ajouter_set(11, 5, comite)
+        poule.matchs[3].ajouter_set(11, 6, comite)
+        poule.matchs[3].ajouter_set(11, 7, comite)
 
         # Match 4 : Bob bat David
-        poule.matchs[4].ajouter_set(11, 5)
-        poule.matchs[4].ajouter_set(11, 6)
-        poule.matchs[4].ajouter_set(11, 7)
+        poule.matchs[4].ajouter_set(11, 5, comite)
+        poule.matchs[4].ajouter_set(11, 6, comite)
+        poule.matchs[4].ajouter_set(11, 7, comite)
 
         # Match 5 : Clara bat David
-        poule.matchs[5].ajouter_set(11, 5)
-        poule.matchs[5].ajouter_set(11, 6)
-        poule.matchs[5].ajouter_set(11, 7)
+        poule.matchs[5].ajouter_set(11, 5, comite)
+        poule.matchs[5].ajouter_set(11, 6, comite)
+        poule.matchs[5].ajouter_set(11, 7, comite)
 
-        resultat = poule.determiner_vainqueur()
+        classement, _, _ = poule.recup_classement()
 
-        self.assertIn("Après confrontation directe, Alice Martin est devant.", resultat)
+        # Alice et Bob ont 2 victoires chacun.
+        # Alice a remporté leur confrontation directe.
+        self.assertEqual(classement[0], self.alice)
+        self.assertEqual(classement[1], self.bob)
 
+    def test_departage_trois_joueurs_par_ratio_sets(self):
+        poule = Poule(
+            "Poule A",
+            [self.alice, self.bob, self.clara]
+        )
 
+        # Alice bat Bob : 3-0
+        poule.matchs[0].ajouter_set(11, 5, comite)
+        poule.matchs[0].ajouter_set(11, 6, comite)
+        poule.matchs[0].ajouter_set(11, 7, comite)
+
+        # Clara bat Alice : 3-2
+        poule.matchs[1].ajouter_set(5, 11, comite)
+        poule.matchs[1].ajouter_set(11, 8, comite)
+        poule.matchs[1].ajouter_set(8, 11, comite)
+        poule.matchs[1].ajouter_set(11, 9, comite)
+        poule.matchs[1].ajouter_set(8, 11, comite)
+
+        # Bob bat Clara : 3-1
+        poule.matchs[2].ajouter_set(11, 5, comite)
+        poule.matchs[2].ajouter_set(11, 7, comite)
+        poule.matchs[2].ajouter_set(8, 11, comite)
+        poule.matchs[2].ajouter_set(11, 9, comite)
+
+        classement, _, _ = poule.recup_classement()
+
+        self.assertEqual(classement[0], self.alice)
 if __name__ == "__main__":
     unittest.main()
