@@ -13,8 +13,7 @@ class TestGestionJson(unittest.TestCase):
         self.dossier_temp = tempfile.TemporaryDirectory()
         self.chemin = os.path.join(self.dossier_temp.name, "donnees", "test.json")
         
-    # supprime le dossier temporaire qu'a créé le test lors de son execution
-    def suppression_dossier_temporaire_apres_tous_les_tests(self):
+    def tearDown(self):
         self.dossier_temp.cleanup()
         
         
@@ -27,8 +26,7 @@ class TestGestionJson(unittest.TestCase):
         GestionJson.ecrire_json(self.chemin, donnees)
         
         self.assertEqual(GestionJson.lire_json(self.chemin), donnees)
-        # remplacement du fichier temporaire
-        self.assertFalse(os.path.exists(self.chemin + "temp"))
+        self.assertFalse(os.path.exists(self.chemin + ".tmp"))
         
         
     def test_accents_lisibles_dans_le_fichier(self):
@@ -46,4 +44,4 @@ class TestGestionJson(unittest.TestCase):
             GestionJson.lire_json(self.chemin)
 
 if __name__ == "__main__":
-    unittest.main()        
+    unittest.main()        
