@@ -61,13 +61,37 @@ class TestLireJoueurs(unittest.TestCase):
    
         self.assertEqual(resultat, {})
 
-    def test_fichier_inexistant_leve_datasheet_error(self):
+    def test_fichier_inexistant_leve_file_not_found_error(self):
   
         chemin_inexistant = os.path.join(self.dossier_temp.name, "existe_pas.xlsx")
 
      
-        with self.assertRaises(DatasheetError):
+        with self.assertRaises(FileNotFoundError):
             GestionExcel.lire_joueurs(chemin_inexistant)
+
+    def test_ligne_incomplete_leve_datasheet_error(self):
+
+        donnees = [
+            ["Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple"],
+            ["Martin", "Alice", None, "Club B", "B4", "1998-11-20", "Double"],
+        ]
+        chemin = self.creer_fichier_excel("ligne_incomplete.xlsx", donnees)
+
+        with self.assertRaises(DatasheetError) as contexte:
+            GestionExcel.lire_joueurs(chemin)
+        self.assertIn("Ligne 3", str(contexte.exception))
+
+    def test_fichier_excel_pas_modifie(self):
+
+        donnees = [["Dupont", "Jean", "123456", "Club A", "C2", "2000-05-15", "Simple"]]
+        chemin = self.creer_fichier_excel("non_modifie.xlsx", donnees)
+        with open(chemin, "rb") as fichier:
+            contenu_avant = fichier.read()
+
+        GestionExcel.lire_joueurs(chemin)
+
+        with open(chemin, "rb") as fichier:
+            self.assertEqual(fichier.read(), contenu_avant)
 
     def test_date_mal_ecrite_leve_value_error(self):
 

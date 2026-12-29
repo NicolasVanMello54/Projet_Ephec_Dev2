@@ -15,7 +15,7 @@ class GestionJson:
             with open(chemin, "r", encoding="utf-8") as fichier:
                 return json.load(fichier)
         except json.JSONDecodeError as erreur:
-            raise ValueError(f"Le fichier {chemin} est Invalide")
+            raise ValueError(f"Le fichier {chemin} est invalide (JSON abîmé) : {erreur}")
         
     @staticmethod   
     def ecrire_json(chemin, donnees):

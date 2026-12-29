@@ -7,10 +7,10 @@ Sert uniquement à l'import des joueurs au début et à l'export final des résu
 
 
 
-
+import os
 from openpyxl import load_workbook, Workbook
 from libs.joueur import Joueur
-from libs.exceptions import AllErrors
+from libs.exceptions import AllErrors, DatasheetError
 
 
 class GestionExcel:
@@ -26,14 +26,33 @@ class GestionExcel:
             feuille.column_dimensions[colonne[0].column_letter].width = largeur_max + 3
 
     @staticmethod
-    def lire_joueurs(chemin_fichier):
-        AllErrors.verify_str(chemin_fichier, "chemin_fichier")
+    def lire_joueurs(chemin_fichier: str) -> dict:
+        """Lit la liste des joueurs dans le fichier Excel d'inscription
+
+        PRE : aucune.
+        POST : renvoie un dictionnaire {numéro de licence: Joueur}, un joueur par ligne remplie
+               (les lignes entièrement vides sont ignorées). Le fichier Excel n'est pas modifié.
+        Exceptions :
+            FileNotFoundError si le fichier n'existe pas ;
+            DatasheetError si une ligne n'a pas les 6 premières colonnes remplies
+                (nom, prénom, licence, club, classement, date de naissance) ;
+            ValueError si une date de naissance n'est pas au format AAAA-MM-JJ.
+        """
+        if not os.path.exists(chemin_fichier):
+            raise FileNotFoundError(f"Le fichier '{chemin_fichier}' est introuvable.")
 
         wb = load_workbook(filename=chemin_fichier)
         feuille = wb.active
         joueurs = {}
 
-        for ligne in feuille.iter_rows(min_row=2):
+        for numero_ligne, ligne in enumerate(feuille.iter_rows(min_row=2), start=2):
+            valeurs = [cellule.value for cellule in ligne[:6]]
+            if all(valeur is None for valeur in valeurs):
+                continue        # ligne entièrement vide
+            if any(valeur is None or str(valeur).strip() == "" for valeur in valeurs):
+                wb.close()
+                raise DatasheetError(f"Ligne {numero_ligne} incomplète : les 6 premières colonnes sont obligatoires.")
+
             nom = ligne[0].value
             prenom = ligne[1].value
             numero_de_licence = ligne[2].value
