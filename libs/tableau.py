@@ -3,7 +3,8 @@ from libs.poule import Poule
 from libs.phase_finale import PhaseFinale
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
 from libs.inscription import Inscription
-
+from libs.joueur import Joueur
+from libs.security.utilisateur import Utilisateur
 
 class Tableau:
     def __init__(self, nom, age_maximum=None, classement_min=None, classement_max=None):
@@ -131,22 +132,24 @@ class Tableau:
                         groupe[pos], autre_groupe[pos] = candidat, joueur
                         break
 
-    def generer_poules(self, taille_poule: int = 4, utilisateur=None) -> list:
+    def generer_poules(self, taille_poule: int = 4, utilisateur: Utilisateur = None) -> list[Poule]:
         """Répartit les joueurs valides du tableau en poules de 3 ou 4 par serpentin.
 
-        Joueur valide : inscrit, présent, sans abandon et en ordre de paiement 
-        Les joueurs sont triés du plus fort au plus faible (A0 ... NC), puis placés en serpentin
-        (poule 1, 2, ..., n, n, ..., 2, 1, ...). Ensuite, deux joueurs du même club dans une poule
-        sont échangés avec une autre poule quand c'est possible.
+        Joueur valide : inscrit, présent, sans abandon et en ordre de paiement.
+        Les joueurs sont triés du plus fort au plus faible (A ... NC, RM-12), puis placés en serpentin
+        (poule 1, 2, ..., n, n, ..., 2, 1, ...) (RM-02). Ensuite, deux joueurs du même club dans une poule
+        sont échangés avec un joueur de même rang d'une autre poule quand c'est possible (RM-03).
 
         PRE : aucune.
-        POST : renvoie la nouvelle liste des poules; 
-            chaque joueur valide est dans exactement une poule ; les poules ont 3 ou 4 joueurs ; les anciennes
-            poules et la phase finale du tableau sont effacées.
+        POST : renvoie la nouvelle liste des poules, nommées (tableau - Poule 1), (tablea> - Poule 2), ... ;
+               chaque joueur valide est dans exactement une poule, chaque poule a 3 ou 4 joueurs et ses matchs ;
+               les anciennes poules et la phase finale du tableau sont remplacées ;
+               les joueurs non valides restent inscrits mais ne sont dans aucune poule.
         Exceptions :
             PermissionRefuseeError si l'utilisateur n'est pas organisateur ;
-            ValueError si taille_poule n'est pas 3 ou 4, s'il n'y a aucun joueur valide,
-                ou si le nombre de joueurs (1, 2 ou 5) ne permet pas des poules de 3 ou 4.
+            ValueError si taille_poule n'est pas l'entier 3 ou 4, s'il n'y a aucun joueur valide,
+                ou si le nombre de joueurs valides (1, 2 ou 5) ne permet pas des poules de 3 ou 4.
+            En cas d'exception, les poules du tableau ne changent pas.
         """
         self._verifier_organisateur(utilisateur)
 
