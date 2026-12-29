@@ -6,6 +6,7 @@ from libs.gestion_tables import GestionTables
 from libs.poule import Poule
 from libs.joueur import Joueur
 from libs.security.utilisateur import Utilisateur
+from libs.exceptions import PermissionRefuseeError
 
 
 organisateur = Utilisateur("test_organisateur", "organisateur")
@@ -306,5 +307,67 @@ class TestPoule(unittest.TestCase):
         classement, _, _ = poule.recup_classement()
 
         self.assertEqual(classement[0], self.alice)
+
+    def test_departage_trois_joueurs_par_ratio_points(self):
+        poule = Poule("Poule test", [self.alice, self.bob, self.clara])
+
+        # Alice bat Bob : 3 sets à 0
+        for _ in range(3):
+            poule.matchs[0].ajouter_set(11, 0, comite)
+
+        # Clara bat Alice : 3 sets à 0
+        for _ in range(3):
+            poule.matchs[1].ajouter_set(1, 11, comite)
+
+        # Bob bat Clara : 3 sets à 0
+        for _ in range(3):
+            poule.matchs[2].ajouter_set(11, 9, comite)
+
+        classement, victoires, notes = poule.recup_classement()
+
+        self.assertEqual(classement[:3], [self.clara, self.alice, self.bob])
+
+    def test_tirage_manuel_egalite_parfaite(self):
+        poule = Poule("Poule test", [self.alice, self.bob, self.clara])
+
+        # Alice bat Bob : 3-0
+        for _ in range(3):
+            poule.matchs[0].ajouter_set(11, 5, comite)
+
+        # Clara bat Alice : 3-0
+        for _ in range(3):
+            poule.matchs[1].ajouter_set(5, 11, comite)
+
+        # Bob bat Clara : 3-0
+        for _ in range(3):
+            poule.matchs[2].ajouter_set(11, 5, comite)
+
+        # Ordre choisi lors du tirage manuel : Clara, Alice, Bob
+        tirages = {
+            ("111", "222", "333"): ["333", "111", "222"]
+        }
+
+        classement, _, notes = poule.recup_classement(
+            tirages_manuels=tirages,
+            utilisateur=organisateur
+        )
+
+        self.assertEqual(classement[:3], [self.clara, self.alice, self.bob])
+        self.assertEqual(notes, [])
+
+    def test_tirage_manuel_refuse_au_comite(self):
+        poule = Poule("Poule test", [self.alice, self.bob, self.clara])
+
+        tirages = {
+            ("111", "222", "333"): ["333", "111", "222"]
+        }
+
+        with self.assertRaises(PermissionRefuseeError):
+            poule.recup_classement(
+                tirages_manuels=tirages,
+                utilisateur=comite
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
