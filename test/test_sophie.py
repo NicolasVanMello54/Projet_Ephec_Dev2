@@ -7,6 +7,8 @@ from libs.poule import Poule
 from libs.joueur import Joueur
 from libs.security.utilisateur import Utilisateur
 from libs.exceptions import PermissionRefuseeError
+from libs.gestion_appels import GestionAppels
+from datetime import datetime, timedelta
 
 
 organisateur = Utilisateur("test_organisateur", "organisateur")
@@ -138,6 +140,30 @@ class TestMatch(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.match.enregistrer_forfait(self.joueur2, organisateur)
+
+    def test_organisateur_peut_modifier_match_termine(self):
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
+
+        self.match.definir_score(
+            [(8, 11), (8, 11), (8, 11)],
+            organisateur
+        )
+
+        self.assertEqual(self.match.score1, 0)
+        self.assertEqual(self.match.score2, 3)
+
+    def test_comite_ne_peut_pas_modifier_match_termine(self):
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
+
+        with self.assertRaises(PermissionRefuseeError):
+            self.match.definir_score(
+                [(8, 11), (8, 11), (8, 11)],
+                comite
+            )
 
 
 class TestGestionTables(unittest.TestCase):
@@ -367,6 +393,105 @@ class TestPoule(unittest.TestCase):
                 tirages_manuels=tirages,
                 utilisateur=comite
             )
+
+
+class TestGestionAppels(unittest.TestCase):
+
+    def setUp(self):
+        self.joueur1 = creer_joueur("Martin", "Amina", "111")
+        self.joueur2 = creer_joueur("Dupont", "Sarah", "222")
+        self.match = Match(self.joueur1, self.joueur2, "Poule A")
+
+        self.gestion = GestionAppels()
+        self.date_test = datetime(2026, 12, 29, 15, 0, 0)
+
+    def test_premier_appel_enregistre(self):
+        self.gestion.enregistrer_premier_appel(self.match, organisateur)
+
+        self.assertIn(self.match.identifiant, self.gestion.appels)
+        self.assertIsNone(
+            self.gestion.appels[self.match.identifiant]["deuxieme_appel"]
+        )
+
+    def test_deuxieme_appel_enregistre(self):
+        self.gestion.enregistrer_premier_appel(self.match, organisateur)
+        self.gestion.enregistrer_deuxieme_appel(self.match, organisateur)
+
+        self.assertIsNotNone(
+            self.gestion.appels[self.match.identifiant]["deuxieme_appel"]
+        )
+
+    def test_deuxieme_appel_impossible_sans_premier(self):
+        with self.assertRaises(ValueError):
+            self.gestion.enregistrer_deuxieme_appel(
+                self.match, organisateur
+            )
+
+    def test_forfait_impossible_avant_cinq_minutes(self):
+        self.gestion.enregistrer_premier_appel(self.match, organisateur)
+        self.gestion.enregistrer_deuxieme_appel(self.match, organisateur)
+
+        self.assertFalse(
+            self.gestion.peut_declarer_forfait(
+                self.match,
+                datetime.now() + timedelta(minutes=4)
+            )
+        )
+
+    def test_forfait_possible_apres_cinq_minutes(self):
+        self.gestion.enregistrer_premier_appel(self.match, organisateur)
+        self.gestion.enregistrer_deuxieme_appel(self.match, organisateur)
+
+        self.assertTrue(
+            self.gestion.peut_declarer_forfait(
+                self.match,
+                datetime.now() + timedelta(minutes=5)
+            )
+        )
+
+    def test_comite_ne_peut_pas_enregistrer_un_appel(self):
+        with self.assertRaises(PermissionRefuseeError):
+            self.gestion.enregistrer_premier_appel(self.match, comite)
+
+
+    def test_declarer_forfait_enregistre_score_3_0(self):
+        self.gestion.enregistrer_premier_appel(self.match, organisateur)
+        self.gestion.enregistrer_deuxieme_appel(self.match, organisateur)
+
+        date_apres_delai = (
+            datetime.now() + timedelta(minutes=5, seconds=1)
+        )
+
+        self.gestion.declarer_forfait(
+            self.match,
+            self.joueur1,
+            organisateur,
+            maintenant=date_apres_delai
+        )
+
+        self.assertTrue(self.match.est_termine)
+        self.assertTrue(self.match.est_forfait)
+        self.assertEqual(self.match.score1, 0)
+        self.assertEqual(self.match.score2, 3)
+        self.assertEqual(
+            self.match.scores_sets,
+            [(0, 11), (0, 11), (0, 11)]
+        )
+
+    def test_forfait_impossible_si_match_deja_termine(self):
+        self.match.ajouter_set(11, 8, comite)
+        self.match.ajouter_set(11, 6, comite)
+        self.match.ajouter_set(11, 9, comite)
+
+        with self.assertRaises(ValueError):
+            self.gestion.declarer_forfait(
+                self.match,
+                self.joueur1,
+                organisateur
+            )
+
+
+
 
 
 if __name__ == "__main__":
