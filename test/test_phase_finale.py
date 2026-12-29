@@ -22,7 +22,7 @@ class TestPhaseFinale(unittest.TestCase):
 
         poule = Poule(nom, [j1, j2, j3])
         for match in poule.matchs:
-            match.definir_score(self.score_3_0)
+            match.definir_score(self.score_3_0, self.comite)
         return poule, j1, j2
 
     def test_blocage_si_poule_non_finie(self):
@@ -36,10 +36,9 @@ class TestPhaseFinale(unittest.TestCase):
 
     def test_permission_organisateur(self):
         tournoi = Tournoi(utilisateur=self.comite)
-        tournoi.poules = [self._poule_finie("P1", "B2", "C4")[0], self._poule_finie("P2", "B4", "C6")[0]]
 
         with self.assertRaises(PermissionRefuseeError):
-            tournoi.generer_phase_finale()
+            tournoi.generer_phase_finale("Confirmés")
 
     def test_bye_et_taille_tableau(self):
         # 6 poules = 12 qualifiés -> tableau de 16 avec 4 BYE pour les meilleurs 1ers (CA-07.1)
