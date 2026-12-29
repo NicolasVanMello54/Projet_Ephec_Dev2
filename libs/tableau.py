@@ -149,7 +149,7 @@ class Tableau:
             PermissionRefuseeError si l'utilisateur n'est pas organisateur ;
             ValueError si taille_poule n'est pas l'entier 3 ou 4, s'il n'y a aucun joueur valide,
                 ou si le nombre de joueurs valides (1, 2 ou 5) ne permet pas des poules de 3 ou 4.
-            En cas d'exception, les poules du tableau ne changent pas.
+            les poules du tableau ne changent pas.
         """
         self._verifier_organisateur(utilisateur)
 
@@ -198,7 +198,20 @@ class Tableau:
 
         return self.poules
 
-    def deplacer_joueur(self, joueur, cible, user):
+    def deplacer_joueur(self, joueur: Joueur, cible: str, user: Utilisateur) -> bool:
+        """Déplace un joueur dans une autre poule du tableau.
+
+        PRE : aucune.
+        POST : renvoie True si le joueur a changé de poule : il est retiré de sa poule et ajouté à la fin
+               de la poule, les matchs des deux poules sont recréés (scores et abandons de ces deux
+               poules remis à zéro), une poule devenue vide est supprimée et la phase finale est effacée.
+               Renvoie False et ne modifie rien si le joueur est déjà dans la poule `cible`.
+        Exceptions :
+            PermissionRefuseeError si l'utilisateur n'est pas organisateur ;
+            JoueurIntrouvable si le joueur n'est dans aucune poule du tableau ;
+            ValueError si la poule `cible` n'existe pas dans le tableau.
+            En cas d'exception, rien n'est modifié.
+        """
         self._verifier_organisateur(user)
 
         poule_source = self.recup_poule_du_joueur(joueur)
