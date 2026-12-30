@@ -9,6 +9,7 @@ class Poules(ctk.CTkFrame):
     def __init__(self, parent, app):
         super().__init__(parent, fg_color="transparent")
         self.app = app
+        self.vues = {}
         self.creer_widgets()
         self.placer_widgets()
 
@@ -90,22 +91,31 @@ class Poules(ctk.CTkFrame):
 
 
     def actualiser(self):
-        for widget in self.zone_poules.winfo_children():
-            widget.destroy()
-
+        """Chaque tableau garde ses cartes : elles ne sont recréées que si ses poules ont changé."""
         tableau = self.app.tableau_actif()
+        signature = [(poule, [j.numero_de_licence for j in poule.joueurs], sorted(poule.joueurs_abandonnes))
+                     for poule in tableau.poules]
+        vue = self.vues.get(tableau.nom)
+        if vue is None or vue["signature"] != signature:
+            if vue is not None:
+                vue["cadre"].destroy()
+            vue = {"signature": signature, "cadre": self.construire(tableau)}
+            self.vues[tableau.nom] = vue
+        for autre in self.vues.values():
+            autre["cadre"].pack_forget()
+        vue["cadre"].pack(fill="both", expand=True)
+
+    def construire(self, tableau):
+        cadre = ctk.CTkFrame(self.zone_poules, fg_color="transparent")
         if not tableau.poules:
-            texte = f"Aucune poule pour le tableau {tableau.nom}."
-            ctk.CTkLabel(self.zone_poules, text=texte).grid(pady=20)
-            return
-
+            ctk.CTkLabel(cadre, text=f"Aucune poule pour le tableau {tableau.nom}.").pack(pady=20)
+            return cadre
         for colonne in range(style.COLONNES):
-            self.zone_poules.grid_columnconfigure(colonne, weight=1, uniform="poules")
-
+            cadre.grid_columnconfigure(colonne, weight=1, uniform="poules")
         for i, poule in enumerate(tableau.poules):
-            carte = CartePoule(self.zone_poules, self, poule)
-            carte.grid(row=i // style.COLONNES, column=i % style.COLONNES,
-                       padx=8, pady=8, sticky="new")
+            CartePoule(cadre, self, poule).grid(row=i // style.COLONNES, column=i % style.COLONNES,
+                                                padx=8, pady=8, sticky="new")
+        return cadre
 
     def menu_deplacer(self, joueur):
         tableau = self.app.tableau_actif()
