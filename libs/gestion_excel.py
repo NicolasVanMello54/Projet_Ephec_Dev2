@@ -9,6 +9,8 @@ Sert uniquement à l'import des joueurs au début et à l'export final des résu
 
 import os
 from openpyxl import load_workbook, Workbook
+from openpyxl.styles import Border, Font, Side
+from openpyxl.worksheet.pagebreak import Break
 from libs.joueur import Joueur
 from libs.exceptions import AllErrors, DatasheetError
 
@@ -150,5 +152,59 @@ class GestionExcel:
             ])
 
         GestionExcel._ajuster_colonnes(feuille)
+        workbook.save(fichier_sortie)
+        workbook.close()
+
+    @staticmethod
+    def generer_feuilles_imprimables(feuilles, fichier_sortie):
+        """Écrit une feuille de match par match à jouer, deux par page A4.
+
+        PRE : feuilles est la liste renvoyée par GestionAccueil.feuilles_de_match.
+        POST : le fichier Excel fichier_sortie contient, pour chaque match : le tableau, la poule ou le tour,
+               le numéro du match, la table, les deux joueurs avec leur club, une grille de 5 sets,
+               le vainqueur et les signatures.
+        Exceptions : OSError si le fichier ne peut pas être écrit (par exemple s'il est ouvert dans Excel).
+        """
+        workbook = Workbook()
+        feuille = workbook.active
+        feuille.title = "Feuilles de match"
+        trait = Side(style="thin")
+        cadre = Border(left=trait, right=trait, top=trait, bottom=trait)
+
+        ligne = 1
+        for numero_feuille, infos in enumerate(feuilles, start=1):
+            match = infos["match"]
+            table = infos["table"] if infos["table"] is not None else "____"
+            feuille.cell(ligne, 1, "FEUILLE DE MATCH").font = Font(bold=True, size=14)
+            feuille.cell(ligne + 1, 1, f"Tableau : {infos['tableau']}").font = Font(bold=True)
+            feuille.cell(ligne + 1, 2, f"{infos['groupe']} - Match n°{infos['numero']}").font = Font(bold=True)
+            feuille.cell(ligne + 1, 6, f"Table : {table}").font = Font(bold=True)
+
+            for colonne, titre in enumerate(["Joueur", "Club", "Set 1", "Set 2", "Set 3", "Set 4", "Set 5"], 1):
+                feuille.cell(ligne + 3, colonne, titre).font = Font(bold=True)
+            feuille.cell(ligne + 4, 1, match.joueur1.nom_complet)
+            feuille.cell(ligne + 4, 2, match.joueur1.club)
+            feuille.cell(ligne + 5, 1, match.joueur2.nom_complet)
+            feuille.cell(ligne + 5, 2, match.joueur2.club)
+            for numero_ligne in range(ligne + 3, ligne + 6):
+                feuille.row_dimensions[numero_ligne].height = 26
+                for colonne in range(1, 8):
+                    feuille.cell(numero_ligne, colonne).border = cadre
+
+            feuille.cell(ligne + 7, 1, "Vainqueur : ______________________")
+            feuille.cell(ligne + 9, 1, "Signature joueur 1 : ____________")
+            feuille.cell(ligne + 9, 3, "Signature joueur 2 : ____________")
+            feuille.cell(ligne + 10, 1, f"Réf. {match.identifiant}").font = Font(size=8, color="888888")
+
+            ligne += 14
+            if numero_feuille % 2 == 0:
+                feuille.row_breaks.append(Break(id=ligne - 1))
+
+        for colonne, largeur in zip("ABCDEFG", [30, 26, 9, 9, 9, 9, 9]):
+            feuille.column_dimensions[colonne].width = largeur
+        feuille.page_setup.paperSize = feuille.PAPERSIZE_A4
+        feuille.page_setup.fitToWidth = 1
+        feuille.page_setup.fitToHeight = 0
+        feuille.sheet_properties.pageSetUpPr.fitToPage = True
         workbook.save(fichier_sortie)
         workbook.close()
