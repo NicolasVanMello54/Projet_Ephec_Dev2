@@ -1,5 +1,6 @@
 .venv/
 __pycache__/
+.idea/
 diagrammes/Diagramme UML tournoi.drawio
 
 
@@ -10,8 +11,9 @@ diagrammes/Diagramme UML tournoi.drawio
 # fichiers de base de données
 *.db
 *.json
-*.json.bak
-*.bak
 
-#fichier json
-*.json
+# copies de sauvegarde et fichiers temporaires
+*.bak
+*.json.bak
+*.tmp
+data/sauvegardes/
