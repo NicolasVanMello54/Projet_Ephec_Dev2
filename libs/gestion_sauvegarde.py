@@ -1,6 +1,4 @@
 """
-Copies de sécurité du tournoi enregistré en JSON (data/tournoi.json).
-
 La conversion tournoi <-> JSON est faite par les classes elles-mêmes (Tournoi.vers_dict / Tournoi.depuis_dict).
 Ce module ajoute autour :
     * la copie de la version précédente (tournoi.json.bak) avant chaque sauvegarde ;
@@ -56,9 +54,15 @@ class GestionSauvegardes:
         return tournoi, tirages, donnees.get("fichier_excel")
 
     # Archives
-    def archiver(self, prefixe="tournoi"):
-        """Déplace tournoi.json dans le dossier des archives, avec la date et l'heure dans le nom.
-        Renvoie le chemin de l'archive, ou None s'il n'y avait rien à archiver."""
+    def archiver(self, prefixe="tournoi", raison=None):
+        """Déplace tournoi.json dans le dossier des archives.
+
+        PRE : aucune.
+        POST : renvoie le chemin de l'archive « <prefixe>_<date>_<heure>.json », ou None s'il n'y avait rien
+               à archiver ; tournoi.json n'existe plus. Si le fichier est lisible, l'archive retient aussi
+               la raison et la date de l'archivage (affichées dans la fenêtre « Restaurer une sauvegarde »).
+               Un fichier illisible est déplacé tel quel. Seules les 20 archives les plus récentes sont gardées.
+        """
         if not self.existe():
             return None
         os.makedirs(self.dossier_archives, exist_ok=True)
@@ -70,7 +74,16 @@ class GestionSauvegardes:
             destination = os.path.join(self.dossier_archives, f"{prefixe}_{horodatage}_{numero}.json")
             numero += 1
 
-        shutil.move(self.chemin, destination)
+        try:
+            donnees = GestionJson.lire_json(self.chemin, defaut={})
+        except ValueError:
+            donnees = None
+        if donnees is None:
+            shutil.move(self.chemin, destination)
+        else:
+            donnees["archive"] = {"raison": raison or "Archive", "archive_le": datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
+            GestionJson.ecrire_json(destination, donnees)
+            os.remove(self.chemin)
         self._supprimer_vieilles_archives()
         return destination
 
@@ -89,7 +102,8 @@ class GestionSauvegardes:
         try:
             donnees = GestionJson.lire_json(chemin, defaut={})
         except ValueError:
-            return {"chemin": chemin, "date": "?", "nb_joueurs": 0, "nb_matchs_joues": 0, "lisible": False}
+            return {"chemin": chemin, "date": "?", "nb_joueurs": 0, "nb_matchs_joues": 0, "lisible": False,
+                    "raison": "Fichier illisible", "etat": []}
 
         nb_matchs_joues = 0
         for tableau in donnees.get("tableaux", []):
@@ -104,7 +118,32 @@ class GestionSauvegardes:
             "nb_joueurs": len(donnees.get("joueurs", {})),
             "nb_matchs_joues": nb_matchs_joues,
             "lisible": True,
+            "raison": donnees.get("archive", {}).get("raison"),
+            "etat": [self._ou_en_etait(tableau) for tableau in donnees.get("tableaux", [])],
         }
+
+    @staticmethod
+    def _ou_en_etait(tableau):
+        """Une ligne qui dit où en était un tableau dans la sauvegarde : inscriptions, poules ou phase finale."""
+        nom = tableau.get("nom", "?")
+        poules = tableau.get("poules", [])
+        if len(poules) == 0:
+            cloture = ", clôturées" if tableau.get("inscriptions_closes") else ""
+            return f"{nom} : inscriptions ({len(tableau.get('inscriptions', []))} inscrit(s){cloture})"
+
+        phase_finale = tableau.get("phase_finale")
+        if phase_finale is not None:
+            for nom_tour, tour in zip(phase_finale.get("noms_tours", []), phase_finale.get("tours", [])):
+                for case in tour:
+                    match = case.get("match")
+                    en_attente = match is None and not case.get("est_bye")
+                    if en_attente or (match is not None and not match.get("est_termine") and not match.get("est_annule")):
+                        return f"{nom} : phase finale, {nom_tour}"
+            return f"{nom} : phase finale terminée"
+
+        matchs = [match for poule in poules for match in poule.get("matchs", [])]
+        joues = len([match for match in matchs if match.get("est_termine")])
+        return f"{nom} : {len(poules)} poule(s), {joues}/{len(matchs)} match(s) joué(s)"
 
     # Tirages au sort manuels
 

@@ -2,6 +2,7 @@ from getpass import getpass
 from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
+from libs.gestion_sauvegarde import GestionSauvegardes
 
 
 def se_connecter(auth):
@@ -202,7 +203,12 @@ def afficher_menu(nom_tableau, utilisateur):
 
 def main():
     auth = GestionAuth()
-    tournoi = Tournoi.charger()
+    try:
+        tournoi = Tournoi.charger()
+    except ValueError as erreur:
+        archive = GestionSauvegardes().archiver("tournoi_illisible")
+        print(f"Sauvegarde illisible ({erreur}).\nElle est mise de côté dans {archive} ; le tournoi démarre vide.")
+        tournoi = Tournoi()
     tableau_actif = tournoi.noms_tableaux[0]
 
     utilisateur = se_connecter(auth)
