@@ -2,7 +2,7 @@ import customtkinter as ctk
 from interface import style
 from tkinter import messagebox
 from libs.exceptions import PermissionRefuseeError
-from interface.cartes import CarteMatch
+from interface.cartes import CarteMatchFinale
 
 
 class PhaseFinale(ctk.CTkFrame):
@@ -11,6 +11,7 @@ class PhaseFinale(ctk.CTkFrame):
         self.app = app
         self.cartes = []
         self.brouillons = {}
+        self.vues = {}
         self.creer_widgets()
         self.placer_widgets()
 
@@ -53,47 +54,77 @@ class PhaseFinale(ctk.CTkFrame):
             messagebox.showerror("Erreur", str(erreur))
 
     def actualiser(self):
-        for carte in self.cartes:
-            carte.garder_saisie()
-        self.cartes.clear()
-        phase = self.app.tableau_actif().phase_finale
-        self.label_champion.configure(text="")
-        for widget in self.zone_phase_finale.winfo_children():
-            widget.destroy()
+        """Chaque tableau garde son arbre : seules les cases qui ont changé sont redessinées."""
+        tableau = self.app.tableau_actif()
+        phase = tableau.phase_finale
+        vue = self.vues.get(tableau.nom)
+        if vue is None or vue["phase"] is not phase:
+            if vue is not None:
+                vue["cadre"].destroy()
+            vue = self.construire(phase)
+            self.vues[tableau.nom] = vue
+        else:
+            self.mettre_a_jour(vue)
+        for autre in self.vues.values():
+            autre["cadre"].pack_forget()
+        vue["cadre"].pack(fill="both", expand=True)
 
+        champion = phase.get_vainqueur_tournoi() if phase is not None else None
+        texte = f"Vainqueur ({tableau.nom}) : {champion.nom_complet}" if champion is not None else ""
+        self.label_champion.configure(text=texte)
+        self.cartes = [case["carte"] for tour in vue["cases"] for case in tour if case["carte"] is not None]
+
+    def construire(self, phase):
+        cadre = ctk.CTkFrame(self.zone_phase_finale, fg_color="transparent")
+        vue = {"phase": phase, "cadre": cadre, "cases": []}
         if phase is None:
-            ctk.CTkLabel(
-                self.zone_phase_finale,
-                text=f"Terminez les matchs de poule de {self.app.nom_tableau_actif} puis générez sa phase finale.",
-                text_color="gray60"
-            ).pack(pady=20)
-            return
-
-
-        champion = phase.get_vainqueur_tournoi()
-        if champion is not None:
-            self.label_champion.configure(text=f"Vainqueur ({self.app.nom_tableau_actif}) : {champion.nom_complet}")
-
+            ctk.CTkLabel(cadre, text=f"Terminez les matchs de poule de {self.app.nom_tableau_actif} "
+                                     "puis générez sa phase finale.", text_color="gray60").pack(pady=20)
+            return vue
         for index_tour, tour in enumerate(phase.tours):
-            ctk.CTkLabel(
-                self.zone_phase_finale,
-                text=phase.noms_tours[index_tour],
-                font=ctk.CTkFont(size=16, weight="bold")
-            ).pack(anchor="w", padx=10, pady=(15, 5))
-
-
+            ctk.CTkLabel(cadre, text=phase.noms_tours[index_tour],
+                         font=ctk.CTkFont(size=16, weight="bold")).pack(anchor="w", padx=10, pady=(15, 5))
+            ligne = []
             for index_match, case in enumerate(tour):
-                if case.est_bye:
-                    texte = case.joueur1.nom_complet + " — BYE (Qualifié d'office)"
-                    carte = ctk.CTkLabel(self.zone_phase_finale, text=texte, text_color="#4ea8de")
-                elif case.match is None:
-                    carte = ctk.CTkLabel(self.zone_phase_finale, text=str(case), text_color="gray60")
-                else:
-                    carte = CarteMatch(self.zone_phase_finale, self, case.match, avec_table=False)
-                    carte.index_tour = index_tour
-                    carte.index_match = index_match
-                    self.cartes.append(carte)
-                carte.pack(fill="x", pady=5, padx=10)
+                emplacement = {"cadre": ctk.CTkFrame(cadre, fg_color="transparent"), "cle": None, "carte": None}
+                emplacement["cadre"].pack(fill="x", pady=5, padx=10)
+                self.remplir(emplacement, case, index_tour, index_match)
+                ligne.append(emplacement)
+            vue["cases"].append(ligne)
+        return vue
+
+    @staticmethod
+    def cle(case):
+        if case.est_bye:
+            return "bye", case.joueur1.nom_complet
+        if case.match is None:
+            return "attente", str(case)
+        return "match", case.match
+
+    def remplir(self, emplacement, case, index_tour, index_match):
+        for widget in emplacement["cadre"].winfo_children():
+            widget.destroy()
+        emplacement["carte"] = None
+        emplacement["cle"] = self.cle(case)
+        if case.est_bye:
+            ctk.CTkLabel(emplacement["cadre"], text=case.joueur1.nom_complet + " — BYE (Qualifié d'office)",
+                         text_color="#4ea8de").pack(fill="x")
+        elif case.match is None:
+            ctk.CTkLabel(emplacement["cadre"], text=str(case), text_color="gray60").pack(fill="x")
+        else:
+            emplacement["carte"] = CarteMatchFinale(emplacement["cadre"], self, case.match, index_tour, index_match)
+            emplacement["carte"].pack(fill="x")
+
+    def mettre_a_jour(self, vue):
+        if vue["phase"] is None:
+            return
+        for index_tour, tour in enumerate(vue["phase"].tours):
+            for index_match, case in enumerate(tour):
+                emplacement = vue["cases"][index_tour][index_match]
+                if emplacement["cle"] != self.cle(case):
+                    self.remplir(emplacement, case, index_tour, index_match)
+                elif emplacement["carte"] is not None:
+                    emplacement["carte"].rafraichir()
 
     def sauvegarder_un_match(self, carte):
         try:

@@ -2,7 +2,8 @@
 import unittest
 from unittest.mock import patch
 
-from libs.exceptions import DatasheetError, InputTypeError, JoueurIntrouvable, AllErrors, PermissionRefuseeError
+from libs.exceptions import (DatasheetError, InputTypeError, JoueurIntrouvable, AllErrors, PermissionRefuseeError,
+                             PaiementRequisError, AuthentificationError)
 from libs.tournoi import Tournoi
 from test.outils import ORGANISATEUR, COMITE, creer_joueur, creer_tournoi
 
@@ -38,6 +39,51 @@ class TestGenererPoules(unittest.TestCase):
 
         with self.assertRaises(PermissionRefuseeError):
             self.tournoi.generer_poules(taille_poule=3)
+        self.assertEqual(self.tournoi.poules, [])
+
+    def test_tableau_sans_joueur_valide_leve_value_error(self):
+        tournoi = creer_tournoi([creer_joueur(str(i), classement="C2", paye=False) for i in range(6)])
+
+        with self.assertRaises(ValueError):
+            tournoi.generer_poules(taille_poule=3, nom_tableau="Intermédiaires")
+        self.assertEqual(tournoi.recup_tableau("Intermédiaires").poules, [])
+
+    def test_taille_booleenne_refusee(self):
+        with self.assertRaises(ValueError):
+            self.tournoi.generer_poules(taille_poule=True)
+
+    def test_poules_inchangees_apres_une_erreur(self):
+        poules = self.tournoi.generer_poules(taille_poule=3)
+
+        with self.assertRaises(ValueError):
+            self.tournoi.generer_poules(taille_poule=5)
+        self.assertEqual(self.tournoi.poules, poules)
+
+    def test_joueur_absent_exclu_des_poules(self):
+        absent = creer_joueur("999999", "Moreau", "Romy", classement="C8")
+        absent.declarer_absent(ORGANISATEUR)
+        tournoi = creer_tournoi([self.j1, self.j2, self.j3, self.j4, self.j5, self.j6, absent])
+
+        joueurs_places = [j for poule in tournoi.generer_poules(taille_poule=3) for j in poule.joueurs]
+
+        self.assertNotIn(absent, joueurs_places)
+        self.assertEqual(len(joueurs_places), 6)
+
+    def test_chaque_poule_a_ses_matchs(self):
+        poules = self.tournoi.generer_poules(taille_poule=3)
+
+        self.assertEqual([len(p.matchs) for p in poules], [3, 3])
+
+    def test_regenerer_remplace_les_poules_et_la_phase_finale(self):
+        anciennes = self.tournoi.generer_poules(taille_poule=3)
+        tableau = self.tournoi.recup_tableau("Intermédiaires")
+        tableau.phase_finale = "ancienne phase finale"
+
+        nouvelles = self.tournoi.generer_poules(taille_poule=4)
+
+        self.assertIsNot(nouvelles[0], anciennes[0])
+        self.assertEqual(tableau.poules, nouvelles)
+        self.assertIsNone(tableau.phase_finale)
 
     @patch("libs.tableau.random.shuffle", side_effect=lambda liste: None)
     def test_serpentin_6_joueurs_taille_3_repartit_en_2_poules(self, mock_shuffle):
@@ -130,12 +176,13 @@ class TestExceptionsHierarchy(unittest.TestCase):
 
 
 class TestHierarchieExceptions(unittest.TestCase):
-    """Vérifie l'héritage des classes d'exceptions personnalisées."""
+    """Vérifie les exceptions des permissions et du paiement (pas déjà testées au-dessus)."""
 
     def test_heritage_exceptions(self):
-        self.assertTrue(issubclass(DatasheetError, Exception))
-        self.assertTrue(issubclass(InputTypeError, DatasheetError))
-        self.assertTrue(issubclass(JoueurIntrouvable, Exception))
+        self.assertTrue(issubclass(PermissionRefuseeError, Exception))
+        self.assertTrue(issubclass(PaiementRequisError, Exception))
+        self.assertTrue(issubclass(AuthentificationError, Exception))
+        self.assertFalse(issubclass(PermissionRefuseeError, DatasheetError))
 
 
 class TestAllErrors(unittest.TestCase):
@@ -181,4 +228,4 @@ class TestAllErrors(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main()

@@ -46,8 +46,6 @@ class Joueur:
         # Vérification des règles d'inscription
         if self.age < 7:
             raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans (minimum 7 ans requis).")
-        if tableau_demande is not None and "jeune" in str(self.tableau_demande).lower() and self.age >= 15:
-            raise ValueError(f"Inscription refusée : {self.__prenom} {self.__nom} a {self.age} ans et ne peut pas s'inscrire dans le tableau Jeunes.")
 
     @property
     def nom(self):

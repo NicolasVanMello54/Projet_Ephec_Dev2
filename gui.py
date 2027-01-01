@@ -3,6 +3,8 @@ import customtkinter as ctk
 from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
+from libs.gestion_sauvegarde import GestionSauvegardes
+from libs.gestion_accueil import GestionAccueil
 from interface import style
 from interface.connexion import Connexion
 from interface.joueurs import Joueurs
@@ -34,9 +36,12 @@ class InterfaceTournoi(ctk.CTk):
         self.fichier_sauvegarde = "data/tournoi.json"
         self.auth = GestionAuth()
         self.utilisateur = None
-        self.tournoi = Tournoi.charger(self.fichier_sauvegarde)
-        self.nom_tableau_actif = self.tournoi.noms_tableaux[0]
+        self.sauvegardes = GestionSauvegardes(self.fichier_sauvegarde)
+        self.tournoi = Tournoi()
         self.tirages_manuels = {}
+        self.charger_au_demarrage()
+        self.accueil = GestionAccueil(self.tournoi)
+        self.nom_tableau_actif = self.tournoi.noms_tableaux[0]
 
         self.creer_ecran_connexion()
 
@@ -45,9 +50,30 @@ class InterfaceTournoi(ctk.CTk):
         self.connexion = Connexion(self)
         self.connexion.pack(fill="both", expand=True)
 
+    def charger_au_demarrage(self):
+        if not self.sauvegardes.existe():
+            return
+        try:
+            self.tournoi, self.tirages_manuels, fichier = self.sauvegardes.charger()
+            self.fichier_joueurs = fichier or self.fichier_joueurs
+        except ValueError as erreur:
+            archive = self.sauvegardes.archiver("tournoi_illisible")
+            messagebox.showwarning("Sauvegarde illisible", f"{erreur}\n\nLe fichier a été mis de côté :\n{archive}\n"
+                                                           "L'application démarre avec un tournoi vide.")
+
     def sauvegarder_donnees(self):
-        # Ecrit l'etat actuel du tournoi dans data/tournoi.json
-        self.tournoi.sauvegarder(self.fichier_sauvegarde)
+        try:
+            self.sauvegardes.sauvegarder(self.tournoi, self.tirages_manuels, self.fichier_joueurs)
+        except (OSError, ValueError, TypeError) as erreur:
+            messagebox.showwarning("Sauvegarde", f"L'action est faite mais n'a pas pu être enregistrée :\n{erreur}")
+
+    def remplacer_tournoi(self, tournoi, tirages_manuels, fichier_joueurs):
+        self.tournoi = tournoi
+        self.tournoi.definir_utilisateur(self.utilisateur)
+        self.tirages_manuels = tirages_manuels
+        self.fichier_joueurs = fichier_joueurs or self.fichier_joueurs
+        self.accueil = GestionAccueil(self.tournoi)
+        self.creer_interface()
 
     def _vider_fenetre(self):
         for widget in self.winfo_children():
@@ -134,8 +160,9 @@ class InterfaceTournoi(ctk.CTk):
         inscrits = tableau.recup_joueurs_inscrits()
         total_tournoi = len(self.tournoi.recup_tous_les_joueurs())
 
+        cloture = "  |  inscriptions clôturées" if tableau.inscriptions_closes else ""
         self.label_info_tableau.configure(
-            text=f"{len(inscrits)} inscrit(s) dans {tableau.nom}  |  {total_tournoi} joueur(s) au total"
+            text=f"{len(inscrits)} inscrit(s) dans {tableau.nom}  |  {total_tournoi} joueur(s) au total{cloture}"
         )
         self.actualiser_onglet()
 

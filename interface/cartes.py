@@ -94,6 +94,36 @@ class CarteMatch(ctk.CTkFrame):
         if self.est_modifiable():
             self.page.sauvegarder_un_match(self)
 
+    def etat(self):
+        match = self.match
+        table = None
+        if self.case_table is not None:
+            table = self.app.tournoi.gestion_tables.recuperer_table_match(match)
+        return match.est_termine, match.est_annule, tuple(match.scores_sets), table
+
+    def rafraichir(self):
+        """Met la carte à jour seulement si son match a changé : garde ce qui est en train d'être tapé."""
+        etat = self.etat()
+        if etat[:3] != self.etat_affiche[:3]:
+            self.actualiser()
+        elif etat[3] != self.etat_affiche[3]:
+            self.case_table.delete(0, "end")
+            if etat[3] is not None:
+                self.case_table.insert(0, str(etat[3]))
+            self.etat_affiche = etat
+
+    def afficher(self, match):
+        """Réutilise la carte pour un autre match (plus rapide que de recréer tous ses champs)."""
+        self.garder_saisie()
+        self.match = match
+        if self.label_poule is not None:
+            self.label_poule.configure(text=f"[{match.poule}]")
+        if self.case_table is not None:
+            self.case_table.delete(0, "end")
+        self.actualiser()
+        if match in self.page.brouillons and self.est_modifiable():
+            self.ecrire_sets(self.page.brouillons.pop(match))
+
     def garder_saisie(self):
         """Conserve aussi les sets incomplets quand on change de poule."""
         if self.est_modifiable():
@@ -149,6 +179,7 @@ class CarteMatch(ctk.CTkFrame):
 
         self.ecrire_sets([(s.point1, s.point2) for s in match.sets])
         self.saisie_initiale = [(a.get(), b.get()) for a, b in self.champs_sets]
+        self.etat_affiche = self.etat()
         etat = "normal" if self.est_modifiable() else "disabled"
         for a, b in self.champs_sets:
             a.configure(state=etat)
@@ -169,3 +200,12 @@ class CarteMatch(ctk.CTkFrame):
         else:
             self.btn_forfait_1.pack_forget()
             self.btn_forfait_2.pack_forget()
+
+
+class CarteMatchFinale(CarteMatch):
+    """Carte d'un match du tableau final : pas de table ni de forfait."""
+
+    def __init__(self, parent, page, match, index_tour, index_match):
+        super().__init__(parent, page, match, avec_table=False)
+        self.index_tour = index_tour
+        self.index_match = index_match

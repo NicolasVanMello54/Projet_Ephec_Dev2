@@ -3,7 +3,10 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from libs.exceptions import PermissionRefuseeError
 from libs.joueur import Joueur
+
+AUCUN = "(aucun)"
 
 
 class AjoutJoueur(ctk.CTkFrame):
@@ -21,6 +24,8 @@ class AjoutJoueur(ctk.CTkFrame):
             self.champs[nom] = ctk.CTkEntry(self.cadre, width=230)
         self.champs["Classement"].configure(placeholder_text="Ex. NC, E4, C2")
         self.champs["Naissance"].configure(placeholder_text="JJ/MM/AAAA")
+        self.label_tableau_2 = ctk.CTkLabel(self.cadre, text="2e tableau (facultatif)")
+        self.choix_tableau_2 = ctk.CTkOptionMenu(self.cadre, width=230, values=[AUCUN] + self.app.tournoi.noms_tableaux)
         self.aide = ctk.CTkLabel(self.cadre, text="Le paiement se valide dans l’onglet Joueurs.")
         self.bouton = ctk.CTkButton(self.cadre, text="Ajouter le joueur", command=self.ajouter)
 
@@ -33,8 +38,10 @@ class AjoutJoueur(ctk.CTkFrame):
             etiquette = ctk.CTkLabel(self.cadre, text=nom)
             etiquette.grid(row=ligne, column=colonne, sticky="w", padx=16)
             self.champs[nom].grid(row=ligne + 1, column=colonne, padx=16, pady=(0, 6))
-        self.aide.grid(row=7, column=0, columnspan=2, pady=4)
-        self.bouton.grid(row=8, column=0, columnspan=2, pady=(4, 16))
+        self.label_tableau_2.grid(row=7, column=0, sticky="w", padx=16)
+        self.choix_tableau_2.grid(row=8, column=0, padx=16, pady=(0, 6), sticky="w")
+        self.aide.grid(row=9, column=0, columnspan=2, pady=4)
+        self.bouton.grid(row=10, column=0, columnspan=2, pady=(4, 16))
 
     def actualiser(self):
         self.titre.configure(text="Inscription au tableau " + self.app.nom_tableau_actif)
@@ -66,12 +73,13 @@ class AjoutJoueur(ctk.CTkFrame):
             messagebox.showwarning("Classement incorrect", "Exemples de classement valide : NC, E4, C2.")
             return
 
-        tableau = self.app.tableau_actif()
+        noms_tableaux = [self.app.nom_tableau_actif]
+        if self.choix_tableau_2.get() != AUCUN:
+            noms_tableaux.append(self.choix_tableau_2.get())
         try:
-            joueur = Joueur(valeurs["Nom"], valeurs["Prénom"], licence, valeurs["Club"],
-                            classement, naissance, tableau.nom)
-            tournoi.inscrire_joueur(joueur, tableau)
-        except ValueError as erreur:
+            joueur = Joueur(valeurs["Nom"], valeurs["Prénom"], licence, valeurs["Club"], classement, naissance)
+            self.app.accueil.inscrire_sur_place(joueur, noms_tableaux)
+        except (ValueError, PermissionRefuseeError) as erreur:
             messagebox.showwarning("Inscription refusée", str(erreur))
             return
 
@@ -80,10 +88,11 @@ class AjoutJoueur(ctk.CTkFrame):
         except OSError as erreur:
             messagebox.showerror("Sauvegarde impossible", f"Inscription en mémoire uniquement.\n{erreur}")
         else:
-            messagebox.showinfo("Inscription", f"{joueur.nom_complet} ajouté au tableau {tableau.nom}.")
+            messagebox.showinfo("Inscription", f"{joueur.nom_complet} ajouté : {', '.join(noms_tableaux)}.")
 
         for champ in self.champs.values():
             champ.delete(0, "end")
+        self.choix_tableau_2.set(AUCUN)
         self.app.joueurs.champ_recherche.delete(0, "end")
         self.app.rafraichir_vues()
         self.champs["Nom"].focus_set()

@@ -1,8 +1,8 @@
 """Tests d'Ange : déplacement manuel d'un joueur d'une poule à une autre (libs/tournoi.py, libs/tableau.py)."""
 import unittest
 
-from libs.exceptions import PermissionRefuseeError
-from test.outils import COMITE, creer_joueur, creer_tournoi
+from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
+from test.outils import COMITE, ORGANISATEUR, SETS_J1_GAGNE, creer_joueur, creer_tournoi
 
 
 class TestDeplacerJoueur(unittest.TestCase):
@@ -49,8 +49,29 @@ class TestDeplacerJoueur(unittest.TestCase):
         self.assertEqual(len(self.poule2.joueurs), 6)
 
     def test_poule_inexistante_leve_value_error(self):
+        joueur = self.poule1.joueurs[0]
         with self.assertRaises(ValueError):
-            self.tournoi.deplacer_joueur(self.poule1.joueurs[0], "Intermédiaires - Poule 9")
+            self.tournoi.deplacer_joueur(joueur, "Intermédiaires - Poule 9")
+        self.assertIn(joueur, self.poule1.joueurs)
+
+    def test_joueur_hors_poule_leve_joueur_introuvable(self):
+        with self.assertRaises(JoueurIntrouvable):
+            self.tournoi.deplacer_joueur(creer_joueur("99"), self.POULE_2)
+
+    def test_deplacer_efface_la_phase_finale(self):
+        tableau = self.tournoi.recup_tableau("Intermédiaires")
+        tableau.phase_finale = "ancienne phase finale"
+
+        self.tournoi.deplacer_joueur(self.poule1.joueurs[0], self.POULE_2)
+
+        self.assertIsNone(tableau.phase_finale)
+
+    def test_les_scores_des_deux_poules_sont_remis_a_zero(self):
+        self.poule2.matchs[0].definir_score(SETS_J1_GAGNE, ORGANISATEUR)
+
+        self.tournoi.deplacer_joueur(self.poule1.joueurs[0], self.POULE_2)
+
+        self.assertTrue(all(not m.est_termine for m in self.poule2.matchs))
 
     def test_comite_ne_peut_pas_deplacer(self):
         self.tournoi.definir_utilisateur(COMITE)
@@ -60,4 +81,4 @@ class TestDeplacerJoueur(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main()

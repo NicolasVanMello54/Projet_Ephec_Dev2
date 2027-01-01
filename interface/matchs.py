@@ -1,9 +1,10 @@
 import customtkinter as ctk
 from interface import style
-from tkinter import messagebox
+from tkinter import filedialog, messagebox
 from libs.exceptions import PermissionRefuseeError, PaiementRequisError
 from interface.cartes import CarteMatch
 from interface.demo import scores_aleatoires
+from libs.gestion_excel import GestionExcel
 
 
 class Matchs(ctk.CTkFrame):
@@ -12,6 +13,7 @@ class Matchs(ctk.CTkFrame):
         self.app = app
         self.cartes = []
         self.brouillons = {}
+        self.toutes_les_cartes = []
         self.poule_affichee = {}
         self.creer_widgets()
         self.placer_widgets()
@@ -25,6 +27,8 @@ class Matchs(ctk.CTkFrame):
         self.btn_test = ctk.CTkButton(self.barre_actions, text="Scores aléatoires (Test)", fg_color=style.SECONDAIRE, command=self.remplir_scores_test)
         if not est_orga:
             self.btn_test.configure(state="disabled")
+        self.btn_feuilles = ctk.CTkButton(self.barre_actions, text="Feuilles de match", fg_color=style.EXPORT,
+                                          command=self.imprimer_feuilles_match)
         self.zone_matchs = ctk.CTkScrollableFrame(self)
         self.label_aucun_match = ctk.CTkLabel(self.zone_matchs, text="", text_color="gray60")
 
@@ -34,6 +38,7 @@ class Matchs(ctk.CTkFrame):
         self.choix_poule.pack(side="left", padx=4, pady=10)
         self.btn_enregistrer.pack(side="right", padx=style.MARGE, pady=style.MARGE)
         self.btn_test.pack(side="right", padx=5, pady=10)
+        self.btn_feuilles.pack(side="right", padx=5, pady=10)
         self.zone_matchs.pack(fill="both", expand=True, padx=style.MARGE, pady=style.MARGE)
 
     def _changer_poule_affichee(self, nom_poule):
@@ -41,40 +46,79 @@ class Matchs(ctk.CTkFrame):
         self.actualiser()
 
     def actualiser(self):
-
-        for carte in self.cartes:
-            carte.garder_saisie()
-            carte.destroy()
-        self.cartes.clear()
+        """Affiche la poule choisie en réutilisant les mêmes cartes pour toutes les poules."""
         tableau = self.app.tableau_actif()
         noms_poules = [poule.nom for poule in tableau.poules]
 
         if len(noms_poules) == 0:
-            matchs = []
+            self.afficher_matchs([])
             self.choix_poule.configure(values=["-"])
             self.choix_poule.set("-")
             self.label_aucun_match.configure(text=f"Aucun match généré pour {tableau.nom}.")
             self.label_aucun_match.pack(pady=20)
-        else:
-            self.label_aucun_match.pack_forget()
-            nom_poule = self.poule_affichee.get(tableau.nom)
-            if nom_poule not in noms_poules:
-                nom_poule = noms_poules[0]
-                self.poule_affichee[tableau.nom] = nom_poule
-            self.choix_poule.configure(values=noms_poules)
-            self.choix_poule.set(nom_poule)
-            matchs = tableau.recup_poule(nom_poule).matchs
+            return
 
-        for match in matchs:
-            carte = CarteMatch(self.zone_matchs, self, match)
-            carte.pack(fill="x", pady=6, padx=5)
-            self.cartes.append(carte)
+        self.label_aucun_match.pack_forget()
+        nom_poule = self.poule_affichee.get(tableau.nom)
+        if nom_poule not in noms_poules:
+            nom_poule = noms_poules[0]
+            self.poule_affichee[tableau.nom] = nom_poule
+        self.choix_poule.configure(values=noms_poules)
+        self.choix_poule.set(nom_poule)
+        self.afficher_matchs(tableau.recup_poule(nom_poule).matchs)
+
+    def afficher_matchs(self, matchs):
+        """Montre une carte par match : les cartes déjà créées changent juste de match, les autres sont cachées."""
+        while len(self.toutes_les_cartes) < len(matchs):
+            carte = CarteMatch(self.zone_matchs, self, matchs[len(self.toutes_les_cartes)])
+            self.toutes_les_cartes.append(carte)
+        for carte, match in zip(self.toutes_les_cartes, matchs):
+            if carte.match is match:
+                carte.rafraichir()
+            else:
+                carte.afficher(match)
+            if carte.winfo_manager() == "":
+                carte.pack(fill="x", pady=6, padx=5)
+        for carte in self.toutes_les_cartes[len(matchs):]:
+            carte.garder_saisie()
+            carte.pack_forget()
+        self.cartes = self.toutes_les_cartes[:len(matchs)]
+
+    def liberer_tables(self, cartes):
+        liberee = False
+        for carte in cartes:
+            if self.app.accueil.liberer_table(carte.match) is not None:
+                carte.case_table.delete(0, "end")
+                liberee = True
+        if liberee:
+            self.app.sauvegarder_donnees()
+
+    def imprimer_feuilles_match(self, phase_finale=False):
+        """EF-08.1 : feuilles des matchs pas encore joués du tableau affiché (poules ou phase finale)."""
+        tableau = self.app.tableau_actif()
+        feuilles = self.app.accueil.feuilles_de_match(tableau, phase_finale)
+        partie = "phase finale" if phase_finale else "poules"
+        if len(feuilles) == 0:
+            messagebox.showinfo("Feuilles de match", f"Aucun match à jouer en {partie} dans {tableau.nom}.")
+            return
+        nom_fichier = f"feuilles_{tableau.nom}_{partie.replace(' ', '_')}.xlsx"
+        chemin = filedialog.asksaveasfilename(defaultextension=".xlsx", filetypes=[("Fichier Excel", "*.xlsx")],
+                                              initialfile=nom_fichier)
+        if chemin == "":
+            return
+        try:
+            GestionExcel.generer_feuilles_imprimables(feuilles, chemin)
+        except OSError as erreur:
+            messagebox.showerror("Feuilles de match", f"Fichier impossible à écrire (ouvert dans Excel ?)\n{erreur}")
+            return
+        messagebox.showinfo("Feuilles de match", f"{len(feuilles)} feuille(s) prêtes à imprimer :\n{chemin}")
 
     def declarer_forfait_match(self, carte, joueur_absent):
         try:
             carte.match.enregistrer_forfait(joueur_absent, self.app.utilisateur)
             self.app.sauvegarder_donnees()
             carte.actualiser()
+            self.liberer_tables([carte])
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
@@ -101,6 +145,7 @@ class Matchs(ctk.CTkFrame):
             match.definir_score(sets_saisis, self.app.utilisateur)
             self.app.sauvegarder_donnees()
             carte.actualiser()
+            self.liberer_tables([carte])
 
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror(
@@ -147,6 +192,7 @@ class Matchs(ctk.CTkFrame):
                 return
 
             self.app.sauvegarder_donnees()
+            self.liberer_tables(self.cartes)
             messagebox.showinfo("Succès", f"{nb_enregistres} match(s) enregistré(s) !")
 
         except PermissionRefuseeError as erreur:

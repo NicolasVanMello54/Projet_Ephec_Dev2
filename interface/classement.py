@@ -72,6 +72,7 @@ class Classement(ctk.CTkFrame):
             self.app.tirages_manuels[self.app.nom_tableau_actif][poule.nom][cle] = ordre
             try:
                 poule.recup_classement(self.app.tirages_manuels[self.app.nom_tableau_actif][poule.nom], self.app.utilisateur)
+                self.app.sauvegarder_donnees()
                 self.actualiser()
                 fenetre.destroy()
             except (PermissionRefuseeError, ValueError) as erreur:
