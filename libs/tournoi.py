@@ -16,6 +16,7 @@ from libs.gestion_tables import GestionTables
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
 from libs.joueur import Joueur
 from libs.gestion_json import GestionJson
+from libs.gestion_appels import GestionAppels
 
 
 class Tournoi:
@@ -36,6 +37,7 @@ class Tournoi:
         if numeros_tables is None:
             numeros_tables = range(1, 17)
         self.gestion_tables = GestionTables(numeros_tables)
+        self.gestion_appels = GestionAppels()
 
     @staticmethod
     def _creer_tableaux_par_defaut():
@@ -293,6 +295,7 @@ class Tournoi:
             "joueurs": joueurs_dico,
             "tableaux": tableaux_dico,
             "tables": self.gestion_tables.vers_dict(),
+            "appels": self.gestion_appels.vers_dict(),
             "erreurs_import": self.erreurs_import
         }
 
@@ -323,6 +326,7 @@ class Tournoi:
             matchs_par_id[match.identifiant] = match
 
         tournoi.gestion_tables.charger_depuis_dict(dico["tables"], matchs_par_id)
+        tournoi.gestion_appels = GestionAppels.depuis_dict(dico.get("appels", {}))
         return tournoi
 
     def sauvegarder(self, chemin="data/tournoi.json"):
