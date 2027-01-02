@@ -1,3 +1,4 @@
+from pathlib import Path
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from libs.tournoi import Tournoi
@@ -29,6 +30,8 @@ class InterfaceTournoi(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("TTC Les Raquettes du Bois - Gestion de Tournoi")
+        if self.tk.call("tk", "windowingsystem") == "win32":
+            self.iconbitmap(str(Path(__file__).parent / "data" / "ping-pong.ico"))
         self.geometry("1100x700")
         self.minsize(850, 600)
 
