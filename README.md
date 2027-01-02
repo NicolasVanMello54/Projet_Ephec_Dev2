@@ -17,13 +17,15 @@ pip install -r requirements.txt
 le fichier 'data/joueurs.xlsx' contient les données pour tester le programme.
 Pour le generer :
 
-'''bash
+```bash
     cd data
     python creer_donnees_test.py
- '''
+ ```
 
 
  ## Utilisation 
+
+Ouvrir l'interface graphique de l'application
 
  ### lister tous les joueurs 
  python main.py -a
