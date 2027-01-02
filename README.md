@@ -30,7 +30,7 @@ Ouvrir l'interface graphique de l'application
  ### lister tous les joueurs 
  python main.py -a
 
- ### Rechercher un joueur par nom
+ ### Rechercher un joueur par nom de famille(2ème mot)
  python main.py -n nom
  ex : python main.py -n smith
 
