@@ -10,6 +10,7 @@ Centralise les joueurs, les poules et le classement global sans passer par des f
 
 import unicodedata
 from datetime import date
+from calendar import monthrange
 from libs.tableau import Tableau
 from libs.inscription import Inscription
 from libs.gestion_tables import GestionTables
@@ -44,8 +45,8 @@ class Tournoi:
         return [
             Tableau("Jeunes", age_maximum=14, classement_min="NC", classement_max="A0"),
             Tableau("Débutants", age_maximum=None, classement_min="NC", classement_max="E0"),
-            Tableau("Intermédiaires", age_maximum=None, classement_min="D9", classement_max="C0"),
-            Tableau("Confirmés", age_maximum=None, classement_min="B9", classement_max="A0")
+            Tableau("Intermédiaires", age_maximum=None, classement_min="D6", classement_max="D0"),
+            Tableau("Confirmés", age_maximum=None, classement_min="C6", classement_max="A0")
         ]
 
     @property
@@ -116,12 +117,17 @@ class Tournoi:
         return noms
 
     def ajouter_joueurs(self, dico_joueurs):
-        self.__joueurs = dico_joueurs
+        self.__joueurs = {}
         self.__tableaux = self._creer_tableaux_par_defaut()
         self.erreurs_import = []
 
         for joueur in dico_joueurs.values():
             noms_tableaux = self._decouper_tableaux_demandes(joueur.tableau_demande)
+            # Une fiche refusée reste recherchable, sans frais d'inscription.
+            self.__joueurs[joueur.numero_de_licence] = joueur
+            joueur.tableau_demande = ""
+            if not noms_tableaux:
+                self.erreurs_import.append(f"{joueur.nom_complet} : aucun tableau choisi.")
             for nom_tableau in noms_tableaux:
                 try:
                     self.inscrire_joueur(joueur, nom_tableau)
@@ -153,15 +159,27 @@ class Tournoi:
         if self._nb_inscriptions_joueur(joueur) >= 2:
             raise ValueError(f"{joueur.nom_complet} est déjà inscrit dans 2 tableaux (maximum autorisé).")
 
-        if not tableau.est_eligible(joueur):
+        if not tableau.est_eligible(joueur, self.date_debut):
             raise ValueError(f"{joueur.nom_complet} ({joueur.classement}, {joueur.age} ans) n'est pas éligible pour le tableau '{tableau.nom}'.")
 
         inscription = Inscription(joueur, tableau, date_reception=date_rec)
+        if date_rec is not None:
+            debut = self.date_debut
+            mois = debut.month - 2
+            annee = debut.year
+            if mois < 1:
+                mois += 12
+                annee -= 1
+            dernier_jour = monthrange(annee, mois)[1]
+            ouverture = date(annee, mois, min(debut.day, dernier_jour))
+            if not ouverture <= inscription.date_reception <= debut:
+                raise ValueError("Inscription hors délai.")
         tableau.ajouter_inscription(inscription)
 
         if joueur.numero_de_licence not in self.__joueurs:
             self.__joueurs[joueur.numero_de_licence] = joueur
 
+        joueur.tableau_demande = ", ".join(t.nom for t in self.tableaux if joueur in t.recup_joueurs_inscrits())
         return inscription
 
     def recup_tous_les_joueurs(self):
@@ -207,16 +225,23 @@ class Tournoi:
                     return poule
         raise JoueurIntrouvable(f"{joueur.nom_complet} n'est dans aucune poule.")
 
-    def deplacer_joueur(self, joueur, nom_poule_cible, nom_tableau=None):
+    def verifier_tables(self, tableau):
+        for match in tableau.recup_tous_les_matchs():
+            if self.gestion_tables.recuperer_table_match(match) is not None or match.identifiant in self.gestion_appels.appels:
+                raise ValueError(f"{tableau.nom} : une table ou un appel est déjà en cours.")
+
+    def deplacer_joueur(self, joueur, nom_poule_cible, nom_tableau=None, partenaire=None):
         self._verifier_organisateur()
         if nom_tableau is not None:
             tableau = self.recup_tableau(nom_tableau)
-            return tableau.deplacer_joueur(joueur, nom_poule_cible, self.__utilisateur)
+            self.verifier_tables(tableau)
+            return tableau.deplacer_joueur(joueur, nom_poule_cible, self.__utilisateur, partenaire)
 
         for tableau in self.__tableaux:
             for poule in tableau.poules:
                 if poule.nom == nom_poule_cible:
-                    return tableau.deplacer_joueur(joueur, nom_poule_cible, self.__utilisateur)
+                    self.verifier_tables(tableau)
+                    return tableau.deplacer_joueur(joueur, nom_poule_cible, self.__utilisateur, partenaire)
         raise ValueError(f"La poule '{nom_poule_cible}' n'existe pas.")
 
     @staticmethod
@@ -227,23 +252,25 @@ class Tournoi:
         self._verifier_organisateur()
         if nom_tableau is not None:
             tableau = self.recup_tableau(nom_tableau)
+            self.verifier_tables(tableau)
             return tableau.generer_poules(taille_poule, self.__utilisateur)
 
         poules_generees = []
-        erreurs = []
-        for tableau in self.__tableaux:
-            if len(tableau.recup_joueurs_valides()) == 0:
+        # Vérifier toutes les catégories avant de modifier la première.
+        a_generer = []
+        for tableau in self.tableaux:
+            nombre = len(tableau.recup_joueurs_valides())
+            if nombre == 0 and not tableau.poules:
                 continue
-            try:
-                poules_generees.extend(tableau.generer_poules(taille_poule, self.__utilisateur))
-            except ValueError as erreur:
-                erreurs.append(str(erreur))
-
-        if len(poules_generees) == 0:
-            if len(erreurs) > 0:
-                raise ValueError("\n".join(erreurs))
-            raise ValueError("Aucun joueur inscrit dans les tableaux pour générer des poules.")
-
+            self.verifier_tables(tableau)
+            tableau.verifier_modification()
+            if nombre in (0, 1, 2, 5):
+                raise ValueError(f"{tableau.nom} : impossible de répartir {nombre} joueur(s).")
+            a_generer.append(tableau)
+        if not a_generer:
+            raise ValueError("Aucun joueur valide.")
+        for tableau in a_generer:
+            poules_generees.extend(tableau.generer_poules(taille_poule, self.utilisateur))
         return poules_generees
 
     def generer_phase_finale(self, nom_tableau, tirages_manuels_par_poule=None):
@@ -326,6 +353,7 @@ class Tournoi:
             matchs_par_id[match.identifiant] = match
 
         tournoi.gestion_tables.charger_depuis_dict(dico["tables"], matchs_par_id)
+        tournoi.gestion_tables.liberer_matchs_finis()
         tournoi.gestion_appels = GestionAppels.depuis_dict(dico.get("appels", {}))
         return tournoi
 
@@ -340,4 +368,3 @@ class Tournoi:
             # Premier lancement : pas encore de fichier, on part d'un tournoi vide
             return Tournoi(utilisateur=utilisateur)
         return Tournoi.depuis_dict(donnees, utilisateur=utilisateur)
-    

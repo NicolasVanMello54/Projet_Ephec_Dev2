@@ -221,6 +221,10 @@ class PhaseFinale:
             nb_matchs = nb_matchs // 2
 
         self.mettre_a_jour_progression()
+        for poule in poules:
+            poule.cloturee = True
+            for match in poule.matchs:
+                match.verrouille = True
 
     def mettre_a_jour_progression(self):
         for index_tour in range(len(self.tours) - 1):
@@ -241,6 +245,10 @@ class PhaseFinale:
         if case_match.match is None:
             raise ValueError("Les deux joueurs de ce match ne sont pas encore connus.")
 
+        if case_match.est_termine() and index_tour + 1 < len(self.tours):
+            suivant = self.tours[index_tour + 1][index_match // 2]
+            if suivant.match is not None:
+                raise ValueError("Le match suivant est déjà constitué. Correction bloquée.")
         case_match.match.definir_score(sets, utilisateur)
         self.mettre_a_jour_progression()
 
@@ -297,6 +305,3 @@ class PhaseFinale:
             phase.tours.append(tour)
 
         return phase
-
-
-    

@@ -40,6 +40,8 @@ class Poule:
             raise PermissionRefuseeError("Seul l'organisateur peut déclarer un abandon.")
         utilisateur.verifier_permission("organisateur")
 
+        if self.cloturee:
+            raise ValueError("Cette poule est clôturée.")
         if joueur not in self.joueurs:
             raise ValueError("Ce joueur ne fait pas partie de cette poule.")
         if joueur.numero_de_licence in self.__joueurs_abandonnes:
@@ -220,7 +222,9 @@ class Poule:
             if utilisateur is None:
                 raise PermissionRefuseeError("Seul l'organisateur peut valider un tirage manuel.")
             utilisateur.verifier_permission("organisateur")
+        return self._calculer_classement(tirages_manuels)
 
+    def _calculer_classement(self, tirages_manuels):
         victoires = {}
         for joueur in self.joueurs:
             victoires[joueur.numero_de_licence] = 0
@@ -328,23 +332,31 @@ class Poule:
             if "tirage au sort" in note:
                 raise ValueError(f"Égalité parfaite non résolue dans '{self.nom}' : tirage manuel requis.")
 
-        self.cloturee = True
         return actifs[0], actifs[1]
 
-    def determiner_vainqueur(self, tirages_manuels=None, utilisateur=None):
-        classement, victoires, notes_egalite = self.recup_classement(tirages_manuels, utilisateur)
-        resultat = f"\n=== {self.nom} ===\n"
-        position = 1
+    def lignes_classement(self, tirages_manuels=None):
+        """Résultats à afficher dans le terminal et dans l'interface, même pour le comité."""
+        classement, victoires, notes = self._calculer_classement(tirages_manuels or {})
+        lignes = []
+        termine = self.est_terminee()
+        for rang, joueur in enumerate(classement, start=1):
+            licence = joueur.numero_de_licence
+            statut = ""
+            if licence in self.__joueurs_abandonnes:
+                statut = "Abandon"
+            elif rang <= 2 and termine and not notes:
+                statut = "Qualifié"
+            lignes.append((rang, joueur.nom_complet, victoires[licence], statut))
+        return lignes, notes
 
-        for joueur in classement:
-            nb_v = victoires[joueur.numero_de_licence]
-            ligne = f"{position}. {joueur.nom_complet} - {nb_v} victoire(s)"
-            if joueur.numero_de_licence in self.__joueurs_abandonnes:
-                ligne += " (Abandon)"
-            elif position <= 2:
-                ligne += " (Qualifié)"
-            resultat += ligne + "\n"
-            position += 1
+    def determiner_vainqueur(self, tirages_manuels=None, utilisateur=None):
+        lignes, notes_egalite = self.lignes_classement(tirages_manuels)
+        resultat = f"\n=== {self.nom} ===\n"
+        for rang, nom, nb_v, statut in lignes:
+            resultat += f"{rang}. {nom} - {nb_v} victoire(s)"
+            if statut:
+                resultat += f" ({statut})"
+            resultat += "\n"
 
         for note in notes_egalite:
             resultat += f"   /!\\ {note}\n"

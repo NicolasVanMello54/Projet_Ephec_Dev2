@@ -51,20 +51,21 @@ class GestionExcel:
             valeurs = [cellule.value for cellule in ligne[:6]]
             if all(valeur is None for valeur in valeurs):
                 continue        # ligne entièrement vide
-            if any(valeur is None or str(valeur).strip() == "" for valeur in valeurs):
+            if len(valeurs) < 6 or any(valeur is None or str(valeur).strip() == "" for valeur in valeurs):
                 wb.close()
                 raise DatasheetError(f"Ligne {numero_ligne} incomplète : les 6 premières colonnes sont obligatoires.")
 
-            nom = ligne[0].value
-            prenom = ligne[1].value
-            numero_de_licence = ligne[2].value
+            nom = str(ligne[0].value).strip()
+            prenom = str(ligne[1].value).strip()
+            numero_de_licence = str(ligne[2].value).strip()
+            if numero_de_licence in joueurs:
+                wb.close()
+                raise DatasheetError(f"Ligne {numero_ligne} : licence {numero_de_licence} en double.")
             club = ligne[3].value
             classement = ligne[4].value
             date_naissance = ligne[5].value
-            tableau_demande = ligne[6].value
+            tableau_demande = ligne[6].value if len(ligne) > 6 else None
 
-            if nom is None:
-                continue
 
             if len(ligne) > 7 and ligne[7].value is not None:
                 statut_financier = ligne[7].value
@@ -98,6 +99,8 @@ class GestionExcel:
         ])
 
         for match in matchs:
+            if not match.est_termine or match.est_annule:
+                continue
             liste_sets = []
             for s in match.sets:
                 liste_sets.append(f"{s.point1}-{s.point2}")

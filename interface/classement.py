@@ -18,7 +18,9 @@ class Classement(ctk.CTkFrame):
         self.btn_tirage = ctk.CTkButton(self.barre_actions, text="Tirage au sort manuel...", fg_color=style.TIRAGE, command=self.ouvrir_fenetre_tirage)
         if not est_orga:
             self.btn_tirage.configure(state="disabled")
-        self.zone_classement = ctk.CTkTextbox(self, font=ctk.CTkFont(family="Consolas", size=13))
+        self.zone_classement = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.cartes = []
+        self.zone_classement.bind("<Configure>", self.placer_cartes)
 
     def placer_widgets(self):
         self.barre_actions.pack(fill="x", padx=style.MARGE, pady=style.MARGE)
@@ -27,12 +29,57 @@ class Classement(ctk.CTkFrame):
         self.zone_classement.pack(fill="both", expand=True, padx=style.MARGE, pady=style.MARGE)
 
     def actualiser(self):
-        resultat = self.app.tournoi.determiner_classement_complet(
-            self.app.tirages_du_tableau_actif(),
-            nom_tableau=self.app.nom_tableau_actif
-        )
-        self.zone_classement.delete("1.0", "end")
-        self.zone_classement.insert("end", resultat)
+        for widget in self.zone_classement.winfo_children():
+            widget.destroy()
+        self.cartes = []
+        tableau = self.app.tableau_actif()
+        tirages = self.app.tirages_du_tableau_actif()
+        if not tableau.poules:
+            texte = f"Aucune poule générée pour {tableau.nom}."
+            ctk.CTkLabel(self.zone_classement, text=texte).grid(row=0, column=0, columnspan=3, pady=20)
+            return
+
+        for poule in tableau.poules:
+            lignes, notes = poule.lignes_classement(tirages.get(poule.nom, {}))
+            self.creer_carte(poule.nom, lignes, notes)
+        self.placer_cartes()
+
+    def placer_cartes(self, event=None):
+        if not self.cartes:
+            return
+        # Jusqu'à trois poules par rangée, selon la largeur disponible.
+        largeur = self.zone_classement.winfo_width()
+        largeur_carte = max(carte.winfo_reqwidth() for carte in self.cartes) + 16
+        colonnes = max(1, min(style.COLONNES, largeur // largeur_carte))
+        for i in range(style.COLONNES):
+            self.zone_classement.grid_columnconfigure(i, weight=1 if i < colonnes else 0, uniform="poules" if i < colonnes else "")
+        for i, carte in enumerate(self.cartes):
+            carte.grid(row=i // colonnes, column=i % colonnes, padx=6, pady=6, sticky="new")
+
+    def creer_carte(self, titre, lignes, notes):
+        carte = ctk.CTkFrame(self.zone_classement, fg_color=style.COULEUR_CARTE, corner_radius=10)
+        self.cartes.append(carte)
+        carte.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(carte, text=titre, font=("Segoe UI", 15, "bold"), anchor="w").grid(
+            row=0, column=0, columnspan=4, sticky="ew", padx=12, pady=6)
+
+        for colonne, nom in enumerate(["Rang", "Joueur", "Victoires", "Statut"]):
+            ctk.CTkLabel(carte, text=nom, text_color="#b2c7dc", fg_color="#293746",
+                         anchor="w" if colonne == 1 else "center").grid(row=1, column=colonne, sticky="ew")
+
+        for rang, nom, victoires, statut in lignes:
+            fond = "#262b31" if rang % 2 == 1 else "#30353b"
+            couleur = style.CHAMPION if statut == "Qualifié" else style.ERREUR
+            for colonne, valeur in enumerate([rang, nom, victoires, statut or "—"]):
+                texte = couleur if colonne == 3 and statut else "gray90"
+                cellule = ctk.CTkLabel(carte, text=valeur, text_color=texte, fg_color=fond,
+                                       anchor="w" if colonne == 1 else "center", height=34,
+                                       width=[44, 124, 66, 75][colonne], wraplength=124)
+                cellule.grid(row=rang + 1, column=colonne, sticky="nsew")
+
+        if notes:
+            ctk.CTkLabel(carte, text="\n".join(notes), text_color="#ffc073", wraplength=280,
+                         justify="left").grid(columnspan=4, sticky="w", padx=10, pady=6)
 
     def ouvrir_fenetre_tirage(self):
         tableau = self.app.tableau_actif()

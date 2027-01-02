@@ -2,7 +2,7 @@ import os
 import tkinter as tk
 import customtkinter as ctk
 from interface import style
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 from libs.gestion_accueil import GestionAccueil
 from libs.gestion_excel import GestionExcel
 from libs.exceptions import JoueurIntrouvable, PermissionRefuseeError
@@ -50,8 +50,33 @@ class Joueurs(ctk.CTkFrame):
                                          command=self.effacer_recherche)
         self.champ_recherche = ctk.CTkEntry(self.barre_accueil, width=240, placeholder_text="Rechercher : nom, prénom ou licence")
         self.champ_recherche.bind("<KeyRelease>", self.actualiser)
-        self.zone_joueurs = ctk.CTkTextbox(self, font=ctk.CTkFont(family="Consolas", size=13))
-        self.zone_joueurs.configure(state="disabled")
+        self.resume = ctk.CTkLabel(self, text="", anchor="w")
+        self.cadre_tableau = ctk.CTkFrame(self, fg_color="transparent")
+
+        # Une colonne par information du joueur, avec sa largeur en pixels.
+        colonnes = {"Nom": 115, "Prénom": 105, "Licence": 85, "Club": 140, "Tableaux": 180,
+                    "Classement": 105, "Âge": 55, "Paiement": 145, "Présence": 95}
+
+        theme = ttk.Style(self)
+        theme.theme_use("clam")
+        theme.configure("Joueurs.Treeview", background="#202020", fieldbackground="#202020",
+                        foreground="white", rowheight=30, borderwidth=0)
+        theme.configure("Joueurs.Treeview.Heading", background="#343e49", foreground="white",
+                        font=("Segoe UI", 10, "bold"), padding=6)
+        theme.map("Joueurs.Treeview.Heading", background=[("active", "#405369")])
+        theme.map("Joueurs.Treeview", background=[("selected", "#1f6aa5")])
+
+        self.zone_joueurs = ttk.Treeview(self.cadre_tableau, columns=list(colonnes), show="headings",
+                                         style="Joueurs.Treeview", selectmode="browse")
+        for nom, largeur in colonnes.items():
+            self.zone_joueurs.heading(nom, text=nom)
+            self.zone_joueurs.column(nom, width=largeur, minwidth=largeur, anchor="center")
+        self.zone_joueurs.tag_configure("paire", background="#2b2b2b")
+
+        self.vertical = ctk.CTkScrollbar(self.cadre_tableau, command=self.zone_joueurs.yview)
+        self.horizontal = ctk.CTkScrollbar(self.cadre_tableau, orientation="horizontal",
+                                           command=self.zone_joueurs.xview)
+        self.zone_joueurs.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
 
     def creer_menu(self, titre):
         """Un bouton de la barre de menus qui ouvre un menu déroulant juste en dessous de lui."""
@@ -78,7 +103,11 @@ class Joueurs(ctk.CTkFrame):
         self.btn_presence.pack(side="left", padx=4, pady=8)
         self.btn_effacer.pack(side="right", padx=(4, 10), pady=8)
         self.champ_recherche.pack(side="right", padx=4, pady=8)
-        self.zone_joueurs.pack(fill="both", expand=True, padx=style.MARGE, pady=(0, style.MARGE))
+        self.resume.pack(fill="x", padx=style.MARGE)
+        self.cadre_tableau.pack(fill="both", expand=True, padx=style.MARGE, pady=(0, style.MARGE))
+        self.vertical.pack(side="right", fill="y")
+        self.horizontal.pack(side="bottom", fill="x")
+        self.zone_joueurs.pack(fill="both", expand=True)
 
     def actualiser(self, event=None):
         "liste des joueurs triée par nom et recherche par nom, prénom ou numéro de licence"
@@ -103,34 +132,29 @@ class Joueurs(ctk.CTkFrame):
         inscrits = GestionAccueil.trier_par_presence(inscrits, filtre)
 
         if total_tournoi == 0:
-            texte = "Aucun joueur chargé. Cliquez sur « Charger les joueurs ».\n"
+            texte = "Aucun joueur chargé. Cliquez sur « Charger les joueurs »."
         elif recherche != "" and len(inscrits) == 0:
-            texte = f"Aucun joueur ne correspond à « {recherche} » dans le tableau {tableau.nom}.\n"
+            texte = f"Aucun joueur ne correspond à « {recherche} » dans le tableau {tableau.nom}."
         elif len(inscrits) == 0 and filtre != "Tous":
-            texte = f"Aucun joueur pour « {filtre} » dans le tableau {tableau.nom}.\n"
+            texte = f"Aucun joueur pour « {filtre} » dans le tableau {tableau.nom}."
         elif len(inscrits) == 0:
-            texte = f"Aucun joueur inscrit dans le tableau {tableau.nom}.\n"
+            texte = f"Aucun joueur inscrit dans le tableau {tableau.nom}."
         else:
             absents = f" — {nb_absents} absent(s)" if filtre == "Tous" else f" — affichage : {filtre.lower()}"
             if recherche != "":
-                titre = f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) trouvé(s) pour « {recherche} »{absents} :\n\n"
+                texte = f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) trouvé(s) pour « {recherche} »{absents} "
             else:
-                titre = f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) inscrit(s){absents} :\n\n"
-            lignes = [titre]
-            for j in inscrits:
-                lignes.append(
-                    f"- {j.nom} {j.prenom} | Licence : {j.numero_de_licence} | Club : {j.club} "
-                    f"| Classement : {j.classement} | Âge : {j.age} ans "
-                    f"| Statut : {j.statut_financier} ({j.montant_inscription} €)"
-                    f"{'' if j.present else ' | ABSENT'}\n")
-            texte = "".join(lignes)
+                texte = f"Tableau {tableau.nom} — {len(inscrits)} joueur(s) inscrit(s){absents} "
 
-        # Un seul insert au lieu d'un par joueur.
-        # La zone est en lecture seule : on la déverrouille juste le temps d'écrire, puis on la reverrouille.
-        self.zone_joueurs.configure(state="normal")
-        self.zone_joueurs.delete("1.0", "end")
-        self.zone_joueurs.insert("end", texte)
-        self.zone_joueurs.configure(state="disabled")
+        self.resume.configure(text=texte)
+        self.zone_joueurs.delete(*self.zone_joueurs.get_children())
+        for numero, j in enumerate(inscrits):
+            paiement = f"{j.statut_financier} ({j.montant_inscription} €)"
+            presence = "Présent" if j.present else "Absent"
+            ligne = (j.nom, j.prenom, j.numero_de_licence, j.club, j.tableau_demande,
+                     j.classement, j.age, paiement, presence)
+            couleur = "paire" if numero % 2 == 0 else "impaire"
+            self.zone_joueurs.insert("", "end", values=ligne, tags=(couleur,))
 
     @staticmethod
     def _correspond_a_recherche(joueur, recherche):
@@ -154,13 +178,14 @@ class Joueurs(ctk.CTkFrame):
     def choisir_fichier(self):
         nouveau = filedialog.askopenfilename(filetypes=[("Fichiers Excel", "*.xlsx")])
         if nouveau != "":
-            self.app.fichier_joueurs = nouveau
-            self.label_fichier.configure(text="Fichier : " + nouveau)
-            self.charger_joueurs()
+            self.charger_joueurs(nouveau)
 
-    def charger_joueurs(self):
+    def charger_joueurs(self, chemin=None):
+        chemin = chemin or self.app.fichier_joueurs
         try:
-            joueurs_dico = GestionExcel.lire_joueurs(self.app.fichier_joueurs)
+            joueurs_dico = GestionExcel.lire_joueurs(chemin)
+            if not joueurs_dico:
+                raise ValueError("Le fichier ne contient aucun joueur.")
             if len(self.app.tournoi.recup_tous_les_joueurs()) == 0:
                 self.app.accueil.recommencer(joueurs_dico)
             else:
@@ -179,6 +204,8 @@ class Joueurs(ctk.CTkFrame):
                     self.app.sauvegardes.archiver("avant_nouveau_fichier", "Avant de recommencer avec un nouveau fichier Excel")
                     self.app.accueil.recommencer(joueurs_dico)
                     self.app.tirages_manuels = {}
+            self.app.fichier_joueurs = chemin
+            self.label_fichier.configure(text="Fichier : " + chemin)
             self.app.sauvegarder_donnees()
             self.app.rafraichir_vues()
 
@@ -200,7 +227,8 @@ class Joueurs(ctk.CTkFrame):
             joueur = self.app.tournoi.recup_joueur_licence(licence)
             joueur.valider_paiement()
             self.champ_licence_paiement.delete(0, "end")
-            self.app.sauvegarder_donnees()
+            if not self.app.sauvegarder_donnees():
+                return
             self.app.rafraichir_vues()
             messagebox.showinfo(
                 "Paiement validé",
@@ -216,11 +244,12 @@ class Joueurs(ctk.CTkFrame):
             return
         try:
             joueur = self.app.accueil.changer_presence(licence)
-        except (JoueurIntrouvable, PermissionRefuseeError) as erreur:
+        except (JoueurIntrouvable, PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
             return
         self.champ_licence_paiement.delete(0, "end")
-        self.app.sauvegarder_donnees()
+        if not self.app.sauvegarder_donnees():
+            return
         self.app.rafraichir_vues()
         etat = "présent" if joueur.present else "ABSENT : il ne sera pas placé dans les poules"
         messagebox.showinfo("Présence", f"{joueur.nom_complet} est {etat}.")
@@ -272,11 +301,12 @@ class Joueurs(ctk.CTkFrame):
             return
         try:
             tournoi, tirages, fichier = self.app.sauvegardes.charger(chemin)
-        except ValueError as erreur:
+            self.app.sauvegardes.archiver("avant_restauration", "Avant la restauration d'une autre sauvegarde")
+        except (ValueError, OSError) as erreur:
             messagebox.showerror("Restaurer", str(erreur), parent=fenetre)
             return
-        self.app.sauvegardes.archiver("avant_restauration", "Avant la restauration d'une autre sauvegarde")
         fenetre.destroy()
         self.app.remplacer_tournoi(tournoi, tirages, fichier)
-        self.app.sauvegarder_donnees()
+        if not self.app.sauvegarder_donnees():
+            return
         messagebox.showinfo("Restaurer", "La sauvegarde a été rechargée.")

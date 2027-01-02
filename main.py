@@ -1,7 +1,8 @@
 import argparse
 from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
-from libs.security.utilisateur import Utilisateur
+from libs.security.gestion_auth import GestionAuth
+from tui import se_connecter
 from libs.exceptions import DatasheetError, JoueurIntrouvable
 
 
@@ -39,11 +40,16 @@ def saisir_scores(matchs, utilisateur):
 def main():
     args = parse_arguments()
 
-    organisateur = Utilisateur("cli_admin", "organisateur")
+    organisateur = se_connecter(GestionAuth())
+    if args.matchs and not organisateur.est_organisateur():
+        print("Seul l’organisateur peut générer les poules.")
+        return
     tournoi = Tournoi(utilisateur=organisateur)
     try:
         joueurs = GestionExcel.lire_joueurs("data/joueurs.xlsx")
         tournoi.ajouter_joueurs(joueurs)
+        if args.categorie:
+            tournoi.recup_tableau(args.categorie)
     except (DatasheetError, FileNotFoundError, ValueError) as erreur:
         print(f"{erreur}")
         return
@@ -84,4 +90,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (ValueError, OSError) as erreur:
+        print(erreur)

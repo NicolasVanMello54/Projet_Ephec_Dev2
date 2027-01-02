@@ -1,3 +1,4 @@
+from pathlib import Path
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from libs.tournoi import Tournoi
@@ -29,6 +30,8 @@ class InterfaceTournoi(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("TTC Les Raquettes du Bois - Gestion de Tournoi")
+        if self.tk.call("tk", "windowingsystem") == "win32":
+            self.iconbitmap(str(Path(__file__).parent / "data" / "ping-pong.ico"))
         self.geometry("1100x700")
         self.minsize(850, 600)
 
@@ -65,7 +68,9 @@ class InterfaceTournoi(ctk.CTk):
         try:
             self.sauvegardes.sauvegarder(self.tournoi, self.tirages_manuels, self.fichier_joueurs)
         except (OSError, ValueError, TypeError) as erreur:
-            messagebox.showwarning("Sauvegarde", f"L'action est faite mais n'a pas pu être enregistrée :\n{erreur}")
+            messagebox.showerror("Sauvegarde impossible", f"Modification en mémoire uniquement.\n{erreur}")
+            return False
+        return True
 
     def remplacer_tournoi(self, tournoi, tirages_manuels, fichier_joueurs):
         self.tournoi = tournoi
@@ -183,7 +188,7 @@ class InterfaceTournoi(ctk.CTk):
 
     def exporter_excel(self):
         matchs = self.tournoi.recup_tous_les_matchs(inclure_phase_finale=True)
-        if len(matchs) == 0:
+        if not any(m.est_termine and not m.est_annule for m in matchs):
             messagebox.showerror("Erreur", "Générez les poules et enregistrez d'abord les scores.")
             return
 
@@ -193,7 +198,11 @@ class InterfaceTournoi(ctk.CTk):
             initialfile="export_tournoi.xlsx"
         )
         if destination != "":
-            GestionExcel.enregistrer_excel(matchs, destination)
+            try:
+                GestionExcel.enregistrer_excel(matchs, destination)
+            except OSError as erreur:
+                messagebox.showerror("Export impossible", str(erreur))
+                return
             messagebox.showinfo("Export réussi", "Fichier sauvegardé sous :\n" + destination)
 
 

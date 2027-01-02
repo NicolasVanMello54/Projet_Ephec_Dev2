@@ -3,6 +3,13 @@ from libs.tournoi import Tournoi
 from libs.gestion_excel import GestionExcel
 from libs.security.gestion_auth import GestionAuth
 from libs.gestion_sauvegarde import GestionSauvegardes
+from libs.gestion_accueil import GestionAccueil
+
+sauvegardes = GestionSauvegardes()
+
+
+def enregistrer(tournoi):
+    sauvegardes.sauvegarder(tournoi, tournoi.tirages, tournoi.fichier_excel)
 
 
 def se_connecter(auth):
@@ -41,13 +48,22 @@ def choisir_tableau(tournoi):
 
 
 def charger_joueurs(tournoi):
+    tournoi.utilisateur.verifier_permission("organisateur")
     chemin = input("Chemin du fichier Excel [data/joueurs.xlsx] : ").strip()
     if chemin == "":
         chemin = "data/joueurs.xlsx"
 
     joueurs = GestionExcel.lire_joueurs(chemin)
-    tournoi.ajouter_joueurs(joueurs)
-    tournoi.sauvegarder()
+    if not joueurs:
+        raise ValueError("Le fichier est vide.")
+    if tournoi.joueurs:
+        if input("Archiver puis remplacer le tournoi actuel ? (o/n) : ").lower() != "o":
+            return
+        sauvegardes.archiver("avant_import")
+    GestionAccueil(tournoi).recommencer(joueurs)
+    tournoi.fichier_excel = chemin
+    tournoi.tirages = {}
+    enregistrer(tournoi)
     print(f"{len(tournoi.recup_tous_les_joueurs())} joueurs chargés.")
 
     if len(tournoi.erreurs_import) > 0:
@@ -69,14 +85,14 @@ def valider_paiement(tournoi):
     licence = input("Numéro de licence du joueur : ").strip()
     joueur = tournoi.recup_joueur_licence(licence)
     joueur.valider_paiement()
-    tournoi.sauvegarder()
+    enregistrer(tournoi)
     print(f"Paiement validé pour {joueur.nom_complet}.")
 
 
 def generer_poules(tournoi, nom_tableau):
     taille = int(input("Nombre de joueurs par poule (3 ou 4) : "))
     tournoi.generer_poules(taille, nom_tableau=nom_tableau)
-    tournoi.sauvegarder()
+    enregistrer(tournoi)
     print(f"Poules générées pour le tableau {nom_tableau} !")
 
 
@@ -117,7 +133,7 @@ def assigner_table(tournoi, tableau, utilisateur):
         return
     num_table = int(input("Numéro de table (1 à 16) : "))
     tournoi.gestion_tables.attribuer_match(num_table, match, utilisateur)
-    tournoi.sauvegarder()
+    enregistrer(tournoi)
     print(f"Match attribué à la table {num_table}.")
 
 
@@ -127,20 +143,20 @@ def encoder_score_poule(tournoi, tableau, utilisateur):
         return
     sets = demander_sets()
     match.definir_score(sets, utilisateur)
-    tournoi.sauvegarder()
-    print(f"Score enregistré : {match.score1} - {match.score2}")
+
 
     num_table = tournoi.gestion_tables.recuperer_table_match(match)
     if num_table is not None:
         tournoi.gestion_tables.liberer_table(num_table, utilisateur)
-        tournoi.sauvegarder()
         print(f"Table {num_table} libérée.")
+    enregistrer(tournoi)
+    print(f"Score enregistré : {match.score1} - {match.score2}")
 
 
 def gerer_phase_finale(tournoi, tableau, utilisateur):
     if tableau.phase_finale is None:
-        tournoi.generer_phase_finale(tableau.nom)
-        tournoi.sauvegarder()
+        tournoi.generer_phase_finale(tableau.nom, tournoi.tirages.get(tableau.nom, {}))
+        enregistrer(tournoi)
 
     phase = tableau.phase_finale
     print("\n" + phase.afficher_arbre_texte())
@@ -169,7 +185,7 @@ def gerer_phase_finale(tournoi, tableau, utilisateur):
 
     i_tour, i_match, _ = matchs_jouables[num - 1]
     phase.enregistrer_score(i_tour, i_match, demander_sets(), utilisateur)
-    tournoi.sauvegarder()
+    enregistrer(tournoi)
     print("Score enregistré !")
 
 
@@ -203,15 +219,20 @@ def afficher_menu(nom_tableau, utilisateur):
 
 def main():
     auth = GestionAuth()
+    utilisateur = se_connecter(auth)
     try:
-        tournoi = Tournoi.charger()
+        if sauvegardes.existe():
+            tournoi, tirages, fichier = sauvegardes.charger()
+        else:
+            tournoi, tirages, fichier = Tournoi(), {}, None
     except ValueError as erreur:
         archive = GestionSauvegardes().archiver("tournoi_illisible")
         print(f"Sauvegarde illisible ({erreur}).\nElle est mise de côté dans {archive} ; le tournoi démarre vide.")
-        tournoi = Tournoi()
+        tournoi, tirages, fichier = Tournoi(), {}, None
+    tournoi.tirages = tirages
+    tournoi.fichier_excel = fichier
     tableau_actif = tournoi.noms_tableaux[0]
 
-    utilisateur = se_connecter(auth)
     tournoi.definir_utilisateur(utilisateur)
 
     while True:
@@ -239,7 +260,7 @@ def main():
             elif choix == "8":
                 encoder_score_poule(tournoi, tableau, utilisateur)
             elif choix == "9":
-                print(tournoi.determiner_classement_complet(nom_tableau=tableau_actif))
+                print(tournoi.determiner_classement_complet(tournoi.tirages.get(tableau_actif, {}), nom_tableau=tableau_actif))
             elif choix == "10":
                 gerer_phase_finale(tournoi, tableau, utilisateur)
             elif choix == "11":

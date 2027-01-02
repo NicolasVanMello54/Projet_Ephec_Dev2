@@ -52,6 +52,7 @@ class Match:
         self.__poule = poule
         self.__phase = phase
         self.__sets = []
+        self.verrouille = False
         self.__termine = False
         self.__est_forfait = False
         self.__est_annule = False
@@ -155,6 +156,8 @@ class Match:
             self.__termine = True
 
     def definir_score(self, nouveaux_sets, utilisateur=None):
+        if self.verrouille:
+            raise ValueError("Phase finale générée, les scores de poule sont figés.")
         if self.__est_annule:
             raise ValueError("Ce match a été annulé.")
 
@@ -261,15 +264,3 @@ class Match:
         match.__est_forfait = dico["est_forfait"]
         match.__est_annule = dico["est_annule"]
         return match
-
-
-
-
-           
-
-        
-
-
-
-
-
