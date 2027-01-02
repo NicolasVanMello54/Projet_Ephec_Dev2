@@ -28,6 +28,9 @@ Pour le generer :
  ### - Ouvrir l'interface graphique
  python gui.py 
 
+ ### - Ouvrir interface textuelle interactive
+ python tui.py
+
  ### - Lister tous les joueurs 
  python main.py -a
 
@@ -43,13 +46,10 @@ Pour le generer :
 
 
 ### - Generer les poules
-Pour générer les poules:
-python -m libs.gestion_groupes data/joueurs.xlsx -o libs/generated_groups.xlsx
-le fichier de generation devrait se creer dans le dossier libs "generated_groups.py"
 
 
 ### - Saisie des matchs et calcul du classement des poules
-Lancer la saisie des scores et afficher automatiquement le premier de chaque poule :
+Lancer la saisie des scores par sets et afficher automatiquement le premier de chaque poule :
 
 python main.py -m
 
