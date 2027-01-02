@@ -23,9 +23,9 @@ Pour le generer :
  ```
 
 
- ## Utilisation 
+ ## Ouvrir l'interface graphique 
 
-Ouvrir l'interface graphique de l'application
+ python gui.py 
 
  ### lister tous les joueurs 
  python main.py -a
