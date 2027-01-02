@@ -23,8 +23,9 @@ Pour le generer :
  ```
 
 
- ## Ouvrir l'interface graphique 
+ ### Utilisation
 
+ ## Ouvrir l'interface graphique
  python gui.py 
 
  ### lister tous les joueurs 
