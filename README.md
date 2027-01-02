@@ -9,8 +9,24 @@ Gestion de tournoi pour le club TTC Les raquettes du Bois
 -Nicolas
 
 ## Installation
+
+Créer et activer l'environnement virtuel :
+
+```bash
 python -m venv .venv
+```
+
+- **Windows :**
+```bash
+.venv\Scripts\activate
+```
+
+Installer les dépendances :
+
+```bash
 pip install -r requirements.txt
+```
+
 
 
 ## Données de test  
