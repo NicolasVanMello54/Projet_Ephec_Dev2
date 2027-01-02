@@ -71,7 +71,7 @@ class GestionAccueil:
         for tableau in tableaux:
             if tableau.inscriptions_closes:
                 raise ValueError(f"Les inscriptions du tableau '{tableau.nom}' sont clôturées.")
-            if not tableau.est_eligible(joueur):
+            if not tableau.est_eligible(joueur, self.tournoi.date_debut):
                 raise ValueError(f"{joueur.nom_complet} ({joueur.classement}, {joueur.age} ans) "
                                  f"n'est pas éligible pour le tableau '{tableau.nom}'.")
 
@@ -93,6 +93,10 @@ class GestionAccueil:
     def changer_presence(self, numero_licence: str) -> Joueur:
         utilisateur = self._verifier("comite")
         joueur = self.tournoi.recup_joueur_licence(numero_licence)
+        for tableau in self.tableaux_du_joueur(joueur):
+            for poule in tableau.poules:
+                if joueur in poule.joueurs:
+                    raise ValueError("Joueur déjà en poule. Utilisez l’abandon pour un départ.")
         if joueur.present:
             joueur.declarer_absent(utilisateur)
         else:
@@ -110,6 +114,7 @@ class GestionAccueil:
 
     def recommencer(self, dico_joueurs: dict[str, Joueur]) -> None:
         self._verifier("organisateur")
+        self.tournoi.gestion_appels.appels.clear()
         self.tournoi.ajouter_joueurs(dico_joueurs)
         self.tournoi.gestion_tables = GestionTables(self.tournoi.gestion_tables.tables.keys())
 
@@ -118,15 +123,19 @@ class GestionAccueil:
         self.tournoi.erreurs_import = []
         nouveaux = []
         for joueur in dico_joueurs.values():
-            if self._joueur_ou_none(joueur.numero_de_licence) is not None:
-                continue
-            nouveaux.append(joueur)
-            self.tournoi.joueurs[joueur.numero_de_licence] = joueur
-            for nom_tableau in self.tournoi._decouper_tableaux_demandes(joueur.tableau_demande):
-                try:
-                    self.tournoi.inscrire_joueur(joueur, nom_tableau)
-                except ValueError as erreur:
-                    self.tournoi.erreurs_import.append(str(erreur))
+            ancien = self._joueur_ou_none(joueur.numero_de_licence)
+            if ancien is not None:
+                if self.tableaux_du_joueur(ancien):
+                    continue
+                del self.tournoi.joueurs[joueur.numero_de_licence]
+            noms = self.tournoi._decouper_tableaux_demandes(joueur.tableau_demande)
+            try:
+                self.inscrire_sur_place(joueur, noms)
+                nouveaux.append(joueur)
+            except ValueError as erreur:
+                if ancien is not None:
+                    self.tournoi.joueurs[ancien.numero_de_licence] = ancien
+                self.tournoi.erreurs_import.append(str(erreur))
         return nouveaux
 
     def feuilles_de_match(self, tableau: Tableau, phase_finale: bool = False) -> list[dict]:

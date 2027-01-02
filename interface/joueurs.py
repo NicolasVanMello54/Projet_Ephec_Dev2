@@ -120,7 +120,7 @@ class Joueurs(ctk.CTkFrame):
             for j in inscrits:
                 lignes.append(
                     f"- {j.nom} {j.prenom} | Licence : {j.numero_de_licence} | Club : {j.club} "
-                    f"| Classement : {j.classement} | Âge : {j.age} ans "
+                    f"| Tableaux : {j.tableau_demande} | Classement : {j.classement} | Âge : {j.age} ans "
                     f"| Statut : {j.statut_financier} ({j.montant_inscription} €)"
                     f"{'' if j.present else ' | ABSENT'}\n")
             texte = "".join(lignes)
@@ -154,13 +154,14 @@ class Joueurs(ctk.CTkFrame):
     def choisir_fichier(self):
         nouveau = filedialog.askopenfilename(filetypes=[("Fichiers Excel", "*.xlsx")])
         if nouveau != "":
-            self.app.fichier_joueurs = nouveau
-            self.label_fichier.configure(text="Fichier : " + nouveau)
-            self.charger_joueurs()
+            self.charger_joueurs(nouveau)
 
-    def charger_joueurs(self):
+    def charger_joueurs(self, chemin=None):
+        chemin = chemin or self.app.fichier_joueurs
         try:
-            joueurs_dico = GestionExcel.lire_joueurs(self.app.fichier_joueurs)
+            joueurs_dico = GestionExcel.lire_joueurs(chemin)
+            if not joueurs_dico:
+                raise ValueError("Le fichier ne contient aucun joueur.")
             if len(self.app.tournoi.recup_tous_les_joueurs()) == 0:
                 self.app.accueil.recommencer(joueurs_dico)
             else:
@@ -179,6 +180,8 @@ class Joueurs(ctk.CTkFrame):
                     self.app.sauvegardes.archiver("avant_nouveau_fichier", "Avant de recommencer avec un nouveau fichier Excel")
                     self.app.accueil.recommencer(joueurs_dico)
                     self.app.tirages_manuels = {}
+            self.app.fichier_joueurs = chemin
+            self.label_fichier.configure(text="Fichier : " + chemin)
             self.app.sauvegarder_donnees()
             self.app.rafraichir_vues()
 
@@ -200,7 +203,8 @@ class Joueurs(ctk.CTkFrame):
             joueur = self.app.tournoi.recup_joueur_licence(licence)
             joueur.valider_paiement()
             self.champ_licence_paiement.delete(0, "end")
-            self.app.sauvegarder_donnees()
+            if not self.app.sauvegarder_donnees():
+                return
             self.app.rafraichir_vues()
             messagebox.showinfo(
                 "Paiement validé",
@@ -216,11 +220,12 @@ class Joueurs(ctk.CTkFrame):
             return
         try:
             joueur = self.app.accueil.changer_presence(licence)
-        except (JoueurIntrouvable, PermissionRefuseeError) as erreur:
+        except (JoueurIntrouvable, PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
             return
         self.champ_licence_paiement.delete(0, "end")
-        self.app.sauvegarder_donnees()
+        if not self.app.sauvegarder_donnees():
+            return
         self.app.rafraichir_vues()
         etat = "présent" if joueur.present else "ABSENT : il ne sera pas placé dans les poules"
         messagebox.showinfo("Présence", f"{joueur.nom_complet} est {etat}.")
@@ -272,11 +277,12 @@ class Joueurs(ctk.CTkFrame):
             return
         try:
             tournoi, tirages, fichier = self.app.sauvegardes.charger(chemin)
-        except ValueError as erreur:
+            self.app.sauvegardes.archiver("avant_restauration", "Avant la restauration d'une autre sauvegarde")
+        except (ValueError, OSError) as erreur:
             messagebox.showerror("Restaurer", str(erreur), parent=fenetre)
             return
-        self.app.sauvegardes.archiver("avant_restauration", "Avant la restauration d'une autre sauvegarde")
         fenetre.destroy()
         self.app.remplacer_tournoi(tournoi, tirages, fichier)
-        self.app.sauvegarder_donnees()
+        if not self.app.sauvegarder_donnees():
+            return
         messagebox.showinfo("Restaurer", "La sauvegarde a été rechargée.")

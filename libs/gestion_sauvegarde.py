@@ -21,6 +21,7 @@ class GestionSauvegardes:
 
     def __init__(self, chemin="data/tournoi.json", dossier_archives="data/sauvegardes"):
         self.chemin = chemin
+        self.version = None
         self.chemin_precedent = chemin + ".bak"
         self.dossier_archives = dossier_archives
 
@@ -35,9 +36,32 @@ class GestionSauvegardes:
         donnees["fichier_excel"] = fichier_excel
         donnees["enregistre_le"] = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
 
-        if self.existe():
-            shutil.copy2(self.chemin, self.chemin_precedent)
-        GestionJson.ecrire_json(self.chemin, donnees)
+        dossier = os.path.dirname(self.chemin)
+        if dossier:
+            os.makedirs(dossier, exist_ok=True)
+        # Le mode x échoue si un autre poste écrit déjà.
+        verrou = self.chemin + ".lock"
+        self.creer_verrou(verrou)
+        try:
+            self.verifier_version()
+            if self.existe():
+                shutil.copy2(self.chemin, self.chemin_precedent)
+            GestionJson.ecrire_json(self.chemin, donnees)
+            self.version = GestionJson.lire_json(self.chemin)
+        finally:
+            os.remove(verrou)
+
+    def creer_verrou(self, chemin):
+        try:
+            with open(chemin, "x") as fichier:
+                fichier.write("Sauvegarde en cours")
+        except FileExistsError:
+            raise OSError("Une autre sauvegarde est en cours. Réessayez dans quelques secondes.")
+
+    def verifier_version(self):
+        version_actuelle = GestionJson.lire_json(self.chemin)
+        if version_actuelle != self.version:
+            raise ValueError("Le fichier a changé sur un autre poste. Fermez puis rouvrez le tournoi avant de continuer.")
 
     def charger(self, chemin=None, utilisateur=None):
         """Relit une sauvegarde. Renvoie (tournoi, tirages_manuels, fichier_excel).
@@ -48,13 +72,27 @@ class GestionSauvegardes:
             raise ValueError(f"La sauvegarde {chemin} n'existe pas.")
         try:
             tournoi = Tournoi.depuis_dict(donnees, utilisateur=utilisateur)
-        except (KeyError, TypeError, AttributeError) as erreur:
+            if not tournoi.tableaux:
+                raise ValueError("Aucun tableau dans la sauvegarde.")
+            tirages = self._tirages_depuis_json(donnees.get("tirages_manuels", {}))
+        except (KeyError, IndexError, TypeError, AttributeError) as erreur:
             raise ValueError(f"La sauvegarde {chemin} est incomplète : {erreur}")
-        tirages = self._tirages_depuis_json(donnees.get("tirages_manuels", {}))
+        if chemin == self.chemin:
+            self.version = donnees
         return tournoi, tirages, donnees.get("fichier_excel")
 
     # Archives
     def archiver(self, prefixe="tournoi", raison=None):
+        if not self.existe():
+            return None
+        verrou = self.chemin + ".lock"
+        self.creer_verrou(verrou)
+        try:
+            return self._deplacer_archive(prefixe, raison)
+        finally:
+            os.remove(verrou)
+
+    def _deplacer_archive(self, prefixe, raison):
         """Déplace tournoi.json dans le dossier des archives.
 
         PRE : aucune.
@@ -78,12 +116,15 @@ class GestionSauvegardes:
             donnees = GestionJson.lire_json(self.chemin, defaut={})
         except ValueError:
             donnees = None
-        if donnees is None:
+        if prefixe != "tournoi_illisible":
+            self.verifier_version()
+        if not isinstance(donnees, dict) or prefixe == "tournoi_illisible":
             shutil.move(self.chemin, destination)
         else:
             donnees["archive"] = {"raison": raison or "Archive", "archive_le": datetime.now().strftime("%d/%m/%Y %H:%M:%S")}
             GestionJson.ecrire_json(destination, donnees)
             os.remove(self.chemin)
+        self.version = None
         self._supprimer_vieilles_archives()
         return destination
 
@@ -100,6 +141,7 @@ class GestionSauvegardes:
     def resumer(self, chemin):
         """Résumé d'une sauvegarde pour la fenêtre « Restaurer une sauvegarde »."""
         try:
+            self.charger(chemin)
             donnees = GestionJson.lire_json(chemin, defaut={})
         except ValueError:
             return {"chemin": chemin, "date": "?", "nb_joueurs": 0, "nb_matchs_joues": 0, "lisible": False,

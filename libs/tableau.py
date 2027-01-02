@@ -60,12 +60,19 @@ class Tableau:
             return (lettres.index(texte[0]), numero)
         return (6, 0)
 
-    def est_eligible(self, joueur):
-        if joueur.age < 7:
+    def est_eligible(self, joueur, date_tournoi=None):
+        age = joueur.age_a_la_date(date_tournoi) if date_tournoi else joueur.age
+        if age < 7:
             return False
-        if self.__age_maximum is not None and joueur.age > self.__age_maximum:
+        if self.__age_maximum is not None and age > self.__age_maximum:
             return False
 
+        rang = joueur.classement
+        if rang != "NC":
+            if len(rang) < 2 or rang[0] not in "ABCDE" or not rang[1:].isdigit():
+                return False
+            if rang[0] in "CDE" and rang[1:] not in ("0", "2", "4", "6"):
+                return False
         cle_joueur = self._cle_classement(joueur.classement)
         if self.__classement_max is not None:
             if cle_joueur < self._cle_classement(self.__classement_max):
@@ -137,6 +144,14 @@ class Tableau:
                         groupe[pos], autre_groupe[pos] = candidat, joueur
                         break
 
+    def verifier_modification(self):
+        if self.phase_finale is not None:
+            raise ValueError("La phase finale existe déjà.")
+        for poule in self.poules:
+            for match in poule.matchs:
+                if match.est_termine or match.sets:
+                    raise ValueError(f"{self.nom} : des résultats existent déjà.")
+
     def generer_poules(self, taille_poule: int = 4, utilisateur: Utilisateur = None) -> list[Poule]:
         """Répartit les joueurs valides du tableau en poules de 3 ou 4 par serpentin (EF-05.1, EF-05.3, EF-05.4).
 
@@ -148,7 +163,7 @@ class Tableau:
         PRE : aucune.
         POST : renvoie la nouvelle liste des poules, nommées « <tableau> - Poule 1 », « <tableau> - Poule 2 », ... ;
                chaque joueur valide est dans exactement une poule, chaque poule a 3 ou 4 joueurs et ses matchs ;
-               les anciennes poules et la phase finale du tableau sont remplacées ;
+               les anciennes poules sans résultat sont remplacées ;
                les joueurs non valides restent inscrits mais ne sont dans aucune poule.
         Exceptions :
             PermissionRefuseeError si l'utilisateur n'est pas organisateur ;
@@ -161,6 +176,7 @@ class Tableau:
         if not isinstance(taille_poule, int) or isinstance(taille_poule, bool) or taille_poule not in (3, 4):
             raise ValueError("Les poules doivent être de 3 ou 4 joueurs.")
 
+        self.verifier_modification()
         players = self.recup_joueurs_valides()
         if len(players) == 0:
             raise ValueError(f"Aucun joueur valide dans le tableau '{self.__nom}'.")
@@ -203,20 +219,8 @@ class Tableau:
 
         return self.poules
 
-    def deplacer_joueur(self, joueur: Joueur, cible: str, user: Utilisateur) -> bool:
-        """Déplace un joueur dans une autre poule du tableau (EF-05.2, RM-04).
-
-        PRE : aucune.
-        POST : renvoie True si le joueur a changé de poule : il est retiré de sa poule et ajouté à la fin
-               de la poule `cible`, les matchs des deux poules sont recréés (scores et abandons de ces deux
-               poules remis à zéro), une poule devenue vide est supprimée et la phase finale est effacée.
-               Renvoie False et ne modifie rien si le joueur est déjà dans la poule `cible`.
-        Exceptions :
-            PermissionRefuseeError si l'utilisateur n'est pas organisateur ;
-            JoueurIntrouvable si le joueur n'est dans aucune poule du tableau ;
-            ValueError si la poule `cible` n'existe pas dans le tableau.
-            En cas d'exception, rien n'est modifié.
-        """
+    def deplacer_joueur(self, joueur: Joueur, cible: str, user: Utilisateur, partenaire=None) -> bool:
+        """Avant les matchs, déplacer un joueur de 4 vers 3 ou échanger deux joueurs."""
         self._verifier_organisateur(user)
 
         poule_source = self.recup_poule_du_joueur(joueur)
@@ -225,20 +229,26 @@ class Tableau:
         if poule_source is poule_cible:
             return False
 
-        poule_source.joueurs.remove(joueur)
-        poule_cible.joueurs.append(joueur)
-
+        self.verifier_modification()
+        if partenaire is not None:
+            if partenaire not in poule_cible.joueurs:
+                raise ValueError("Le joueur à échanger ne figure pas dans cette poule.")
+            indice = poule_cible.joueurs.index(partenaire)
+            poule_cible.joueurs[indice] = joueur
+            poule_source.joueurs[poule_source.joueurs.index(joueur)] = partenaire
+        else:
+            if len(poule_source.joueurs) != 4 or len(poule_cible.joueurs) != 3:
+                raise ValueError("Chaque poule doit garder 3 ou 4 joueurs. Choisissez un échange.")
+            poule_source.joueurs.remove(joueur)
+            poule_cible.joueurs.append(joueur)
         poule_source.creer_matchs()
         poule_cible.creer_matchs()
-
-        if len(poule_source.joueurs) == 0:
-            self.poules.remove(poule_source)
-
-        self.phase_finale = None
         return True
 
     def generer_phase_finale(self, utilisateur, tirages_manuels_par_poule=None):
         self._verifier_organisateur(utilisateur)
+        if self.phase_finale is not None:
+            raise ValueError("La phase finale a déjà été générée.")
         self.phase_finale = PhaseFinale(self.poules, tirages_manuels_par_poule, utilisateur)
         return self.phase_finale
 
@@ -299,6 +309,13 @@ class Tableau:
             classement_max=dico["classement_max"]
         )
 
+        # Les anciennes sauvegardes utilisaient les mauvaises limites.
+        if tableau.nom == "Intermédiaires":
+            tableau.__classement_min = "D6"
+            tableau.__classement_max = "D0"
+        elif tableau.nom == "Confirmés":
+            tableau.__classement_min = "C6"
+
         # On remet les inscriptions avant de fermer les inscriptions si besoin
         for insc_dico in dico["inscriptions"]:
             tableau.__inscriptions.append(Inscription.depuis_dict(insc_dico, tableau, joueurs_par_licence))
@@ -311,4 +328,8 @@ class Tableau:
         if dico["phase_finale"] is not None:
             tableau.phase_finale = PhaseFinale.depuis_dict(dico["phase_finale"], joueurs_par_licence)
 
+        for poule in tableau.poules:
+            poule.cloturee = tableau.phase_finale is not None
+            for match in poule.matchs:
+                match.verrouille = poule.cloturee
         return tableau

@@ -45,7 +45,8 @@ class Poules(ctk.CTkFrame):
             taille = int(self.champ_taille.get())
             self.app.tournoi.generer_poules(taille, nom_tableau=self.app.nom_tableau_actif)
             self.app.tirages_manuels[self.app.nom_tableau_actif] = {}
-            self.app.sauvegarder_donnees()
+            if not self.app.sauvegarder_donnees():
+                return
             self.app.rafraichir_vues()
             messagebox.showinfo("Succès", f"Les poules du tableau {self.app.nom_tableau_actif} sont prêtes !"
                                 + self._texte_non_payes([self.app.tableau_actif()]))
@@ -63,7 +64,8 @@ class Poules(ctk.CTkFrame):
             taille = int(self.champ_taille.get())
             self.app.tournoi.generer_poules(taille)
             self.app.tirages_manuels = {}
-            self.app.sauvegarder_donnees()
+            if not self.app.sauvegarder_donnees():
+                return
             self.app.rafraichir_vues()
             messagebox.showinfo("Succès", "Les poules de tous les tableaux éligibles sont prêtes !"
                                 + self._texte_non_payes(self.app.tournoi.tableaux))
@@ -131,15 +133,26 @@ class Poules(ctk.CTkFrame):
         def deplacer():
             destination = choix.get()
             fenetre.destroy()
-            self.deplacer_joueur(joueur, destination)
+            self.deplacer_joueur(joueur, destination, partenaires.get(echange.get()))
 
         def abandonner():
             fenetre.destroy()
             self.declarer_abandon(source, joueur)
 
         if autres:
-            choix = ctk.CTkOptionMenu(fenetre, values=autres)
+            partenaires = {}
+            def afficher_echanges(nom):
+                partenaires.clear()
+                for autre in tableau.recup_poule(nom).joueurs:
+                    partenaires[f"{autre.nom_complet} ({autre.numero_de_licence})"] = autre
+                echange.configure(values=["Sans échange"] + list(partenaires))
+                echange.set("Sans échange")
+
+            choix = ctk.CTkOptionMenu(fenetre, values=autres, command=afficher_echanges)
             choix.pack(pady=8)
+            echange = ctk.CTkOptionMenu(fenetre, values=["Sans échange"])
+            echange.pack(pady=5)
+            afficher_echanges(choix.get())
             ctk.CTkButton(fenetre, text="Déplacer", command=deplacer).pack()
         ctk.CTkButton(fenetre, text="Déclarer abandon", fg_color=style.FORFAIT,
                       command=abandonner).pack(pady=8)
@@ -149,15 +162,17 @@ class Poules(ctk.CTkFrame):
     def declarer_abandon(self, poule, joueur):
         try:
             poule.declarer_abandon(joueur, self.app.utilisateur)
-            self.app.sauvegarder_donnees()
+            self.app.tournoi.gestion_tables.liberer_matchs_finis()
+            if not self.app.sauvegarder_donnees():
+                return
             self.app.rafraichir_vues()
             messagebox.showinfo("Abandon", f"Abandon enregistré pour {joueur.nom_complet} dans {poule.nom}.")
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
-    def deplacer_joueur(self, joueur, nom_poule_cible):
+    def deplacer_joueur(self, joueur, nom_poule_cible, partenaire=None):
         try:
-            self.app.tournoi.deplacer_joueur(joueur, nom_poule_cible, nom_tableau=self.app.nom_tableau_actif)
+            self.app.tournoi.deplacer_joueur(joueur, nom_poule_cible, partenaire=partenaire, nom_tableau=self.app.nom_tableau_actif)
             self.app.tirages_manuels[self.app.nom_tableau_actif] = {}
             self.app.sauvegarder_donnees()
             self.app.rafraichir_vues()

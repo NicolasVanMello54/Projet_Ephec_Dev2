@@ -78,6 +78,8 @@ class CarteMatch(ctk.CTkFrame):
         if avec_table:
             actions = ctk.CTkFrame(self, fg_color="transparent", height=1)
             actions.pack(fill="x", padx=8, pady=(0, 6))
+            self.btn_appel = ctk.CTkButton(actions, text="1er appel", width=90,
+                                           command=lambda: page.appeler(self))
             self.btn_forfait_2 = ctk.CTkButton(
                 actions, text="Forfait J2", width=75, fg_color=style.FORFAIT,
                 command=lambda: page.declarer_forfait_match(self, self.match.joueur2))
@@ -99,12 +101,12 @@ class CarteMatch(ctk.CTkFrame):
         table = None
         if self.case_table is not None:
             table = self.app.tournoi.gestion_tables.recuperer_table_match(match)
-        return match.est_termine, match.est_annule, tuple(match.scores_sets), table
+        return match.est_termine, match.est_annule, tuple(match.scores_sets), table, match.verrouille
 
     def rafraichir(self):
         """Met la carte à jour seulement si son match a changé : garde ce qui est en train d'être tapé."""
         etat = self.etat()
-        if etat[:3] != self.etat_affiche[:3]:
+        if etat[:3] != self.etat_affiche[:3] or etat[4] != self.etat_affiche[4]:
             self.actualiser()
         elif etat[3] != self.etat_affiche[3]:
             self.case_table.delete(0, "end")
@@ -166,7 +168,7 @@ class CarteMatch(ctk.CTkFrame):
 
     def est_modifiable(self):
         match = self.match
-        return not (match.est_annule or (match.est_termine and not self.app.utilisateur.est_organisateur()))
+        return not (match.verrouille or match.est_annule or (match.est_termine and not self.app.utilisateur.est_organisateur()))
 
     def actualiser(self):
         """Recopie l'état du match dans les widgets existants, sans en recréer."""
@@ -195,17 +197,26 @@ class CarteMatch(ctk.CTkFrame):
         if not self.avec_table:
             return
         if est_orga and not match.est_termine and not match.est_annule:
+            appels = self.app.tournoi.gestion_appels.appels.get(match.identifiant)
+            if not appels:
+                self.btn_appel.configure(text="1er appel", state="normal")
+            elif not appels["deuxieme_appel"]:
+                self.btn_appel.configure(text="2e appel", state="normal")
+            else:
+                self.btn_appel.configure(text="2 appels faits", state="disabled")
+            self.btn_appel.pack(side="left", padx=3)
             self.btn_forfait_2.pack(side="right", padx=3)
             self.btn_forfait_1.pack(side="right", padx=3)
         else:
+            self.btn_appel.pack_forget()
             self.btn_forfait_1.pack_forget()
             self.btn_forfait_2.pack_forget()
 
 
 class CarteMatchFinale(CarteMatch):
-    """Carte d'un match du tableau final : pas de table ni de forfait."""
+    """Carte d'un match du tableau final : mêmes actions que dans les poules."""
 
     def __init__(self, parent, page, match, index_tour, index_match):
-        super().__init__(parent, page, match, avec_table=False)
+        super().__init__(parent, page, match, avec_table=True)
         self.index_tour = index_tour
         self.index_match = index_match

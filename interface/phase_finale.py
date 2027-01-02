@@ -34,7 +34,21 @@ class PhaseFinale(ctk.CTkFrame):
         )
         self.zone_phase_finale = ctk.CTkScrollableFrame(self)
 
+        self.btn_feuilles = ctk.CTkButton(self.barre_actions, text="Feuilles de match",
+                                          command=lambda: self.app.matchs.imprimer_feuilles_match(True))
+
+    def appeler(self, carte):
+        self.app.matchs.appeler(carte)
+
+    def assigner_table_match(self, carte):
+        self.app.matchs.assigner_table_match(carte)
+
+    def declarer_forfait_match(self, carte, joueur_absent):
+        self.app.matchs.declarer_forfait_match(carte, joueur_absent)
+        self.actualiser()
+
     def placer_widgets(self):
+        self.btn_feuilles.pack(side="right", padx=8)
         self.barre_actions.pack(fill="x", padx=style.MARGE, pady=style.MARGE)
         self.btn_phase_finale.pack(side="left", padx=style.MARGE, pady=style.MARGE)
         if not self.app.utilisateur.est_organisateur():
@@ -44,8 +58,11 @@ class PhaseFinale(ctk.CTkFrame):
 
     def generer_phase_finale(self):
         try:
+            if not messagebox.askyesno("Phase finale", "Générer le tableau et figer les scores des poules ?"):
+                return
             self.app.tournoi.generer_phase_finale(self.app.nom_tableau_actif, self.app.tirages_du_tableau_actif())
-            self.app.sauvegarder_donnees()
+            if not self.app.sauvegarder_donnees():
+                return
             self.actualiser()
             messagebox.showinfo("Succès", f"La phase finale du tableau {self.app.nom_tableau_actif} a été générée !")
         except PermissionRefuseeError as erreur:
@@ -136,6 +153,7 @@ class PhaseFinale(ctk.CTkFrame):
             self.app.tableau_actif().phase_finale.enregistrer_score(
                 carte.index_tour, carte.index_match, sets_saisis, self.app.utilisateur
             )
+            self.app.matchs.liberer_tables([carte])
             self.app.sauvegarder_donnees()
             carte.actualiser()
             self.actualiser()

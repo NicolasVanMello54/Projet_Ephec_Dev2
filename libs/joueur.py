@@ -5,7 +5,7 @@ Ajout uniquement de la propriété nom_complet pour faciliter l'affichage.
 
 
 
-from datetime import date
+from datetime import date, datetime
 from libs.exceptions import PermissionRefuseeError
 
 TARIF_PAR_TABLEAU = 8
@@ -16,9 +16,11 @@ class Joueur:
     def __init__(self, nom, prenom, numero_de_licence, club, classement, date_naissance, tableau_demande=None, score=0, present=True,statut_financier="Non payé"):
         self.__nom = nom
         self.__prenom = prenom
-        self.__numero_de_licence = numero_de_licence
+        self.__numero_de_licence = str(numero_de_licence).strip() if numero_de_licence is not None else ''
         self.__club = club
-        self.__classement = classement
+        self.__classement = str(classement).strip().upper()
+        if isinstance(date_naissance, datetime):
+            date_naissance = date_naissance.date()
         self.__date_naissance = date.fromisoformat(str(date_naissance))
         self.tableau_demande = tableau_demande
         self.__score = score
@@ -69,7 +71,9 @@ class Joueur:
 
     @property
     def age(self):
-        aujourdhui = date.today()
+        return self.age_a_la_date(date.today())
+
+    def age_a_la_date(self, aujourdhui):
         ans = aujourdhui.year - self.__date_naissance.year
         if (aujourdhui.month, aujourdhui.day) < (self.__date_naissance.month, self.__date_naissance.day):
             ans -= 1
@@ -113,7 +117,10 @@ class Joueur:
         if not self.tableau_demande:
             return 0
 
-        morceaux = str(self.tableau_demande).split(",")
+        texte = str(self.tableau_demande)
+        for separateur in (";", "/", "+"):
+            texte = texte.replace(separateur, ",")
+        morceaux = texte.split(",")
         tableaux = list()
         for t in morceaux:
             tableau_propre = t.strip()

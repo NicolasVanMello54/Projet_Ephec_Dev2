@@ -85,13 +85,11 @@ class Matchs(ctk.CTkFrame):
         self.cartes = self.toutes_les_cartes[:len(matchs)]
 
     def liberer_tables(self, cartes):
-        liberee = False
         for carte in cartes:
+            if carte.match.est_termine:
+                self.app.tournoi.gestion_appels.appels.pop(carte.match.identifiant, None)
             if self.app.accueil.liberer_table(carte.match) is not None:
                 carte.case_table.delete(0, "end")
-                liberee = True
-        if liberee:
-            self.app.sauvegarder_donnees()
 
     def imprimer_feuilles_match(self, phase_finale=False):
         """EF-08.1 : feuilles des matchs pas encore joués du tableau affiché (poules ou phase finale)."""
@@ -113,12 +111,29 @@ class Matchs(ctk.CTkFrame):
             return
         messagebox.showinfo("Feuilles de match", f"{len(feuilles)} feuille(s) prêtes à imprimer :\n{chemin}")
 
+    def appeler(self, carte):
+        appels = self.app.tournoi.gestion_appels
+        try:
+            if carte.match.identifiant in appels.appels:
+                appels.enregistrer_deuxieme_appel(carte.match, self.app.utilisateur)
+            else:
+                appels.enregistrer_premier_appel(carte.match, self.app.utilisateur)
+            self.app.sauvegarder_donnees()
+            carte.garder_saisie()
+            carte.actualiser()
+            if carte.match in self.brouillons:
+                carte.ecrire_sets(self.brouillons.pop(carte.match))
+        except (PermissionRefuseeError, ValueError) as erreur:
+            messagebox.showerror("Appel", str(erreur))
+
     def declarer_forfait_match(self, carte, joueur_absent):
         try:
-            carte.match.enregistrer_forfait(joueur_absent, self.app.utilisateur)
-            self.app.sauvegarder_donnees()
+            self.app.tournoi.gestion_appels.declarer_forfait(carte.match, joueur_absent, self.app.utilisateur)
+            if carte.match.phase != "Poule":
+                self.app.tableau_actif().phase_finale.mettre_a_jour_progression()
             carte.actualiser()
             self.liberer_tables([carte])
+            self.app.sauvegarder_donnees()
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror("Erreur", str(erreur))
 
@@ -127,7 +142,8 @@ class Matchs(ctk.CTkFrame):
         try:
             numero = int(texte)
             self.app.tournoi.gestion_tables.attribuer_match(numero, carte.match, self.app.utilisateur)
-            self.app.sauvegarder_donnees()
+            if not self.app.sauvegarder_donnees():
+                return
             messagebox.showinfo("Table assignée", f"Match placé sur la table {numero}.")
         except PaiementRequisError as erreur:
             messagebox.showwarning("Accès table bloqué", str(erreur))
@@ -142,10 +158,12 @@ class Matchs(ctk.CTkFrame):
                 messagebox.showwarning("Attention", "Entrez au moins 3 sets pour ce match.")
                 return
 
+            if sets_saisis == match.scores_sets:
+                return
             match.definir_score(sets_saisis, self.app.utilisateur)
-            self.app.sauvegarder_donnees()
             carte.actualiser()
             self.liberer_tables([carte])
+            self.app.sauvegarder_donnees()
 
         except (PermissionRefuseeError, ValueError) as erreur:
             messagebox.showerror(
@@ -183,6 +201,8 @@ class Matchs(ctk.CTkFrame):
                 if len(sets_saisis) == 0:
                     continue
 
+                if sets_saisis == carte.match.scores_sets:
+                    continue
                 carte.match.definir_score(sets_saisis, self.app.utilisateur)
                 carte.actualiser()
                 nb_enregistres += 1
@@ -191,15 +211,16 @@ class Matchs(ctk.CTkFrame):
                 messagebox.showinfo("Info", "Aucun score à enregistrer.")
                 return
 
-            self.app.sauvegarder_donnees()
             self.liberer_tables(self.cartes)
+            if not self.app.sauvegarder_donnees():
+                return
             messagebox.showinfo("Succès", f"{nb_enregistres} match(s) enregistré(s) !")
 
         except PermissionRefuseeError as erreur:
             messagebox.showerror("Accès refusé", str(erreur))
         except ValueError as erreur:
             if nb_enregistres > 0:
-                # On garde quand meme les matchs qui etaient bons avant celui qui a plante
+                self.liberer_tables(self.cartes)
                 self.app.sauvegarder_donnees()
             match = carte_actuelle.match
             nom_match = f"{match.joueur1.nom_complet} vs {match.joueur2.nom_complet}"

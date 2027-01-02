@@ -16,6 +16,11 @@ class GestionTables:
             raise PermissionRefuseeError("Vous devez être connecté pour effectuer cette action.")
         utilisateur.verifier_permission("comite")
 
+    def liberer_matchs_finis(self):
+        for numero, match in self.__tables.items():
+            if match is not None and match.est_termine:
+                self.__tables[numero] = None
+
     def table_est_libre(self, numero):
         if numero not in self.__tables:
             raise ValueError("Cette table n'existe pas.")
@@ -35,6 +40,11 @@ class GestionTables:
 
         listeJoueurs = [match.joueur1, match.joueur2]
         for joueur in listeJoueurs:
+            if not joueur.present:
+                raise ValueError(f"{joueur.nom_complet} est absent.")
+            for autre in self.__tables.values():
+                if autre is not None and joueur in (autre.joueur1, autre.joueur2):
+                    raise ValueError(f"{joueur.nom_complet} joue déjà sur une autre table.")
             if joueur.statut_financier == "Non payé":
                 raise PaiementRequisError("Attribution bloquée : " + str(joueur.nom_complet) + " est 'Non payé' (" + str(joueur.montant_inscription) + " € à régler).")
         #on parcourt la liste des joueurs et on regarde si c'est pas payé, si c'est le cas, lever une erreur

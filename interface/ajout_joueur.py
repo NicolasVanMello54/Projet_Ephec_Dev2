@@ -83,11 +83,7 @@ class AjoutJoueur(ctk.CTkFrame):
             messagebox.showwarning("Inscription refusée", str(erreur))
             return
 
-        try:
-            self.app.sauvegarder_donnees()
-        except OSError as erreur:
-            messagebox.showerror("Sauvegarde impossible", f"Inscription en mémoire uniquement.\n{erreur}")
-        else:
+        if self.app.sauvegarder_donnees():
             messagebox.showinfo("Inscription", f"{joueur.nom_complet} ajouté : {', '.join(noms_tableaux)}.")
 
         for champ in self.champs.values():
